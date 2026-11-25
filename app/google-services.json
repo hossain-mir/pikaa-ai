@@ -1,0 +1,69 @@
+{
+  "project_info": {
+    "project_number": "376859568206",
+    "firebase_url": "https://humeiraai-app-default-rtdb.firebaseio.com",
+    "project_id": "humeiraai-app",
+    "storage_bucket": "humeiraai-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:376859568206:android:b5b9e4b8e016911ea3fb1f",
+        "android_client_info": {
+          "package_name": "com.example"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "376859568206-gbrnvv3vbtr6os53makmcnp4te3kfsog.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAc4L8C3FYIyb8YmkxKH2_WxbaKv965E0g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "376859568206-gbrnvv3vbtr6os53makmcnp4te3kfsog.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:376859568206:android:58e8fef0bbcc789ba3fb1f",
+        "android_client_info": {
+          "package_name": "com.hossein.ali.mir"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "376859568206-gbrnvv3vbtr6os53makmcnp4te3kfsog.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAc4L8C3FYIyb8YmkxKH2_WxbaKv965E0g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "376859568206-gbrnvv3vbtr6os53makmcnp4te3kfsog.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

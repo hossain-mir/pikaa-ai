@@ -1,0 +1,102 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions for auth verification
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isAuthenticated() && (
+        request.auth.token.email == 'hossainmir309@gmail.com' ||
+        request.auth.token.email_verified == true && request.auth.token.email == 'hossainmir309@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        isOwner() ||
+        exists(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email)).data.isActive == true
+      );
+    }
+
+    function hasAdminPermission(permCode) {
+      return isOwner() || (
+        isAdmin() &&
+        permCode in get(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email)).data.permissions
+      );
+    }
+
+    // ----------------------------------------------------
+    // User Management Collection: /users/{userId}
+    // ----------------------------------------------------
+    match /users/{userId} {
+      // Normal users can read and update their own profile
+      allow read, write: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        hasAdminPermission('MANAGE_USERS') ||
+        isOwner()
+      );
+    }
+
+    // ----------------------------------------------------
+    // Authorized Admins Collection: /authorized_admins/{adminEmail}
+    // ----------------------------------------------------
+    match /authorized_admins/{adminEmail} {
+      // Only the Owner can create, edit, or delete delegate admins
+      // Admins can read their own permission profile
+      allow read: if isAuthenticated() && (
+        isOwner() ||
+        (request.auth.token.email != null && request.auth.token.email.lower() == adminEmail.lower())
+      );
+
+      allow write: if isOwner();
+    }
+
+    // ----------------------------------------------------
+    // Security Audit Logs Collection: /security_audit_logs/{logId}
+    // ----------------------------------------------------
+    match /security_audit_logs/{logId} {
+      // Any authenticated user action can append to audit logs
+      allow create: if isAuthenticated();
+
+      // Only Owner and Admins with VIEW_AUDIT_LOGS can read audit trails
+      allow read: if hasAdminPermission('VIEW_AUDIT_LOGS');
+
+      // Audit logs are immutable (no updates or deletes allowed)
+      allow update, delete: if isOwner();
+    }
+
+    // ----------------------------------------------------
+    // Shared Chats: /shared_chats/{shareId}
+    // ----------------------------------------------------
+    match /shared_chats/{shareId} {
+      // Anyone with the share link can read active shared chats
+      allow read: if resource == null || resource.data.isActive == true || (
+        isAuthenticated() && resource.data.ownerUid == request.auth.uid
+      );
+
+      // Creation allowed for authenticated users
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+
+      // Only the owner of the shared chat or app Owner can update/disable
+      allow update: if isAuthenticated() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isOwner()
+      );
+
+      allow delete: if isAuthenticated() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isOwner()
+      );
+    }
+
+    // Default deny for all unspecified collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

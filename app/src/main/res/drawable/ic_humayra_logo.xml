@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+
+    <!-- HANIYA AI Logo: Intertwined Quantum/Neural Neon Knot in Electric Cyan & Blue with Central 4-Point Star Spark -->
+
+    <!-- Outer Glow Halo -->
+    <path
+        android:pathData="M64,64 m-48,0 a48,48 0 1,0 96,0 a48,48 0 1,0 -96,0"
+        android:fillColor="#1500E5FF" />
+
+    <!-- Intertwined Ribbon 1 (Electric Cyan to Icy Blue) -->
+    <path
+        android:pathData="M64,32 C44,32 30,46 30,64 C30,82 44,96 64,96 C74,96 84,90 90,80"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="30"
+                android:startY="32"
+                android:endX="90"
+                android:endY="96"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00E5FF" />
+                <item android:offset="0.5" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF0284C7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Intertwined Ribbon 2 (Electric Blue to Ocean Cyan) -->
+    <path
+        android:pathData="M96,64 C96,44 82,30 64,30 C46,30 32,44 32,64 C32,74 38,84 48,90"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="96"
+                android:startY="30"
+                android:endX="32"
+                android:endY="90"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF0284C7" />
+                <item android:offset="0.5" android:color="#FF0EA5E9" />
+                <item android:offset="1.0" android:color="#FF00E5FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Intertwined Ribbon 3 (Ocean Cyan to Electric Cyan) -->
+    <path
+        android:pathData="M64,96 C84,96 98,82 98,64 C98,46 84,32 64,32 C54,32 44,38 38,48"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="98"
+                android:startY="96"
+                android:endX="38"
+                android:endY="48"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF0EA5E9" />
+                <item android:offset="0.5" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF00E5FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Central 4-Point Star Spark Core -->
+    <path
+        android:pathData="M64,44 Q68,58 82,64 Q68,70 64,84 Q60,70 46,64 Q60,58 64,44 Z"
+        android:fillColor="#FFFFFFFF" />
+
+    <path
+        android:pathData="M64,44 Q68,58 82,64 Q68,70 64,84 Q60,70 46,64 Q60,58 64,44 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#FF00E5FF"
+        android:fillColor="#3500E5FF" />
+
+    <!-- Bright Luminous Center Accent -->
+    <path
+        android:pathData="M64,64 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
+        android:fillColor="#FFFFFFFF" />
+
+</vector>

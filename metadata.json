@@ -1,0 +1,6 @@
+{
+  "name": "VDPAI",
+  "description": "Your Personal AI Assistant — Smarter. Faster. More Helpful. Premium AI tools, natural chat, voice, and smart workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,94 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android APK (Debug & Release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Prepare environment files
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK" ]; then
+            echo "::error::Android SDK is not preinstalled on this runner."
+            exit 1
+          fi
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager was not found under $SDK/cmdline-tools."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure executable gradlew
+        run: |
+          chmod +x gradlew
+
+      - name: Build Debug & Release APK
+        run: |
+          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Verify and stage APKs
+        shell: bash
+        run: |
+          mkdir -p dist-apk
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          
+          if [ -f "$DEBUG_APK" ]; then
+            cp "$DEBUG_APK" dist-apk/app-debug.apk
+            cp "$DEBUG_APK" dist-apk/pikaa-ai-debug.apk
+            echo "Debug APK built successfully: $(ls -lh "$DEBUG_APK")"
+          else
+            echo "::error::Debug APK not found at $DEBUG_APK"
+            exit 1
+          fi
+          
+          if [ -f "$RELEASE_APK" ]; then
+            cp "$RELEASE_APK" dist-apk/app-release.apk
+            cp "$RELEASE_APK" dist-apk/pikaa-ai-release.apk
+            echo "Release APK built successfully: $(ls -lh "$RELEASE_APK")"
+          else
+            echo "::warning::Release APK not found at $RELEASE_APK"
+          fi
+          
+          ls -lh dist-apk/
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pikaa-ai-apk
+          path: dist-apk/*
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer crisp hexagonal badge -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 L78,38 L78,70 L54,84 L30,70 L30,38 Z" />
+    <!-- Bold stylized geometric V/N neural mark inside safe zone -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M41,40 L48.5,40 L54,57.5 L59.5,40 L67,40 L57.8,68 L50.2,68 Z" />
+    <!-- Accent glowing cyan top node -->
+    <path
+        android:fillColor="#FF7CE8FF"
+        android:pathData="M54,29 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+</vector>
