@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan for Pikaa AI Phase 3 covering rich Markdown and dark glass Code Block cards, advanced chat actions (Edit & Resend, Regenerate, Copy, Share, Export as .md/.txt, Clear All History), History organization (Pin, Favorite, Category Tags, Search filtering), Liquid Glass Prompt Library sheet, Custom AI Personas & Custom Instructions in Settings, smart streaming auto-scroll with haptic feedback, and custom Liquid Glass adaptive launcher icon.",
+  "updatedAt":  "2026-11-26T17:13:23.065284502Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

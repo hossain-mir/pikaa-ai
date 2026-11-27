@@ -1,22 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer crisp hexagonal badge -->
+
+    <!-- Outer translucent Liquid Glass Squircle Card inside 66dp safe zone (21..87) -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5.5"
-        android:strokeLineJoin="round"
-        android:pathData="M54,24 L78,38 L78,70 L54,84 L30,70 L30,38 Z" />
-    <!-- Bold stylized geometric V/N neural mark inside safe zone -->
+        android:pathData="M37,24 L71,24 C78.18,24 84,29.82 84,37 L84,71 C84,78.18 78.18,84 71,84 L37,84 C29.82,84 24,78.18 24,71 L24,37 C24,29.82 29.82,24 37,24 Z"
+        android:fillColor="#CC151A2B"
+        android:strokeWidth="1.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:offset="0.0" android:color="#997C83FF" />
+                <item android:offset="0.5" android:color="#88A78BFA" />
+                <item android:offset="1.0" android:color="#9956C8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glowing Pikaa AI Monogram 'P' + AI Sparkle Emblem (#7C83FF to #56C8FF gradient) -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M41,40 L48.5,40 L54,57.5 L59.5,40 L67,40 L57.8,68 L50.2,68 Z" />
-    <!-- Accent glowing cyan top node -->
+        android:pathData="M38,34 L55,34 C62.73,34 69,40.27 69,48 C69,55.73 62.73,62 55,62 L46,62 L46,74 L38,74 L38,34 Z M46,41 L46,55 L54.5,55 C58.37,55 61.5,51.87 61.5,48 C61.5,44.13 58.37,41 54.5,41 L46,41 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="38"
+                android:startY="34"
+                android:endX="72"
+                android:endY="74">
+                <item android:offset="0.0" android:color="#7C83FF" />
+                <item android:offset="0.5" android:color="#A78BFA" />
+                <item android:offset="1.0" android:color="#56C8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- AI Four-Point Star Sparkle Accent -->
     <path
-        android:fillColor="#FF7CE8FF"
-        android:pathData="M54,29 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+        android:pathData="M71,30 L73.2,35.8 L79,38 L73.2,40.2 L71,46 L68.8,40.2 L63,38 L68.8,35.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="63"
+                android:startY="30"
+                android:endX="79"
+                android:endY="46">
+                <item android:offset="0.0" android:color="#56C8FF" />
+                <item android:offset="1.0" android:color="#F8FAFC" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

@@ -1,49 +1,28 @@
-# HANIYA AI — Secure Backend Gateway
+# Pikaa AI — FastAPI Backend
 
-## Architecture Overview
+Production-ready Python FastAPI server for the **Pikaa AI** Android application with SSE streaming, automatic Groq-to-Gemini fallback, live web search with sanitized source links, and IP-based free-tier rate limiting.
 
-```
-Android App (Firebase Auth Token)
-       ↓ (HTTPS with Bearer <id_token>)
-Secure Backend Gateway
-       ↓ (Verifies Firebase Token & checks quota)
-Provider APIs (Groq, ElevenLabs, OpenAI)
-```
+## Endpoints
 
-## Security Guarantees
-1. **Zero Provider Secrets in APK**: Neither Groq, OpenAI, nor ElevenLabs keys are ever bundled into the Android APK.
-2. **Firebase Token Verification**: Every AI, Voice, and Image request requires a valid Firebase Auth ID Token.
-3. **Quota & Rate Limiting**: The backend enforces per-user quotas (Free: 150/day, Pro: 1000/day, Admin: 10000/day).
-4. **Credential Redaction**: Error messages and logs are sanitized to prevent secret leaks.
+- `GET /health` — Service health, provider readiness flags, and active rate-limit policy.
+- `POST /chat` — Accepts `{"messages": [...], "model": "llama-3.3-70b-versatile"}` (and Pikaa Android compatibility fields) and streams tokens via SSE (`text/event-stream`), falling back to Gemini automatically if Groq returns HTTP 429 or an upstream error.
+- `POST /search` — Accepts `{"query": "..."}` and returns clean, deduplicated HTTPS web search results and source links.
 
-## Deployment Options
+## Local Development
 
-### 1. Render.com (Recommended Free Option — No Credit Card Required)
-1. Push this `backend` folder to a GitHub repository.
-2. In Render dashboard, click **New +** -> **Web Service**.
-3. Connect your repository.
-4. Set **Build Command**: `npm install`
-5. Set **Start Command**: `npm start`
-6. Select **Free** instance tier.
-7. Under **Environment Variables**, add:
-   - `GROQ_API_KEY`: your real Groq API key
-   - `ELEVENLABS_API_KEY`: your real ElevenLabs API key
-   - `FIREBASE_PROJECT_ID`: `humeira-ai`
-8. Click **Deploy**. Render will generate a public HTTPS URL (e.g. `https://haniya-backend.onrender.com`).
-
-### 2. Google Cloud Run
 ```bash
-# Build & Deploy to Google Cloud Run
-gcloud run deploy haniya-backend \
-  --source . \
-  --platform managed \
-  --region us-central1 \
-  --allow-unauthenticated \
-  --set-env-vars GROQ_API_KEY="gsk_...",ELEVENLABS_API_KEY="..."
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Add GROQ_API_KEY and GEMINI_API_KEY in .env
+uvicorn main:app --reload --port 8000
 ```
 
-### 2. Docker / Local Testing
-```bash
-npm install
-npm start
-```
+## Deploy Free on Render.com
+
+1. Push this repository to GitHub.
+2. In Render Dashboard, click **New + -> Blueprint** and select the repo (`render.yaml` at the root automatically targets `backend/`).
+3. Enter your `GROQ_API_KEY` and `GEMINI_API_KEY` in the Render Environment prompt.
+4. Click **Apply** — Render builds and exposes your public HTTPS URL with `/health` monitoring.

@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: pikaa-ai-backend
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: ENVIRONMENT
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: PIKAA_CLIENT_TOKEN
+        sync: false
+      - key: DEFAULT_GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: DEFAULT_GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: RATE_LIMIT_PER_MINUTE
+        value: 15/minute
+      - key: RATE_LIMIT_PER_DAY
+        value: 100/day
+      - key: ALLOWED_ORIGINS
+        value: ""

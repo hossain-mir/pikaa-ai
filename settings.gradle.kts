@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "VDPAI"
+rootProject.name = "Pikaa AI"
 
 include(":app")
