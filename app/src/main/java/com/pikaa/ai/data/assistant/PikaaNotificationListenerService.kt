@@ -133,11 +133,11 @@ object NotificationAccessHelper {
 
     fun buildSummaryText(context: Context, optInEnabled: Boolean): Pair<Boolean, String> {
         if (!optInEnabled) {
-            return false to "Notification Summary is currently turned off. Enable \"Optional Notification Summary\" in Settings -> Notifications to let Pikaa summarize alerts locally."
+            return false to "Notification Summary is currently turned off. Enable \"Optional Notification Summary\" in Settings -> Notifications to let Novexa summarize alerts locally."
         }
         if (!isNotificationAccessGranted(context)) {
             openNotificationAccessSettings(context)
-            return false to "Android Notification Access is not granted yet. Opened Android Notification Access settings — enable Pikaa AI to summarize recent notifications."
+            return false to "Android Notification Access is not granted yet. Opened Android Notification Access settings — enable Novexa to summarize recent notifications."
         }
         val items = NotificationSummaryStore.snapshot()
         if (items.isEmpty()) {

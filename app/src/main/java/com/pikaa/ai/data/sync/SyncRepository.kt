@@ -93,7 +93,7 @@ class PikaaSyncRepository(
                 status = SyncStatus.SYNCED,
                 lastSyncedAt = now,
                 syncedConversationCount = conversations.size,
-                message = remoteSyncResult.getOrDefault("Synced ${conversations.size} conversations & preferences to Pikaa Cloud.")
+                message = remoteSyncResult.getOrDefault("Synced ${conversations.size} conversations & preferences to Novexa Cloud.")
             )
             _syncState.value = syncedState
             telemetry.logEvent(

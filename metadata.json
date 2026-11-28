@@ -1,6 +1,6 @@
 {
-  "name": "Pikaa AI",
-  "description": "Premium Liquid Glass Android AI Chat application — Phase 1 UI foundation with five screens, Markdown-ready chat layout, and on-device Room & DataStore persistence.",
+  "name": "Novexa",
+  "description": "Novexa — Dark Liquid Glass Android AI workspace with live streaming chat, Deep Research, multi-model comparison, Voice & Vision AI, Study & Code Hub, Prompt Studio, and local Room persistence.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Pikaa AI</string>
+    <string name="app_name">Novexa</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -27,7 +27,7 @@
     <string name="cd_attached_image">Attached image preview</string>
     <string name="cd_remove_image">Remove attached image</string>
     <string name="cd_clear_search">Clear search</string>
-    <string name="cd_pikaa_emblem">Pikaa AI emblem</string>
+    <string name="cd_pikaa_emblem">Novexa emblem</string>
 
     <!-- Splash -->
     <string name="splash_tagline">Liquid Intelligence. Refined.</string>
@@ -43,15 +43,15 @@
     <string name="home_recent_conversations">Recent Conversations</string>
     <string name="home_see_all">See all</string>
     <string name="home_suggested_prompts">Suggested Prompts</string>
-    <string name="home_composer_placeholder">Ask Pikaa AI anything…</string>
+    <string name="home_composer_placeholder">Ask Novexa anything…</string>
     <string name="home_empty_recent_title">No conversations yet</string>
-    <string name="home_empty_recent_subtitle">Start a new chat or tap a suggested prompt below to begin chatting with Pikaa AI.</string>
+    <string name="home_empty_recent_subtitle">Start a new chat or tap a suggested prompt below to begin chatting with Novexa.</string>
 
     <!-- Chat -->
     <string name="chat_untitled">New Conversation</string>
     <string name="chat_phase_status">Gemini · Live</string>
     <string name="chat_backend_status">Custom Server · Live</string>
-    <string name="chat_composer_placeholder">Message Pikaa AI…</string>
+    <string name="chat_composer_placeholder">Message Novexa…</string>
     <string name="vision_composer_placeholder">Ask about this image or tap OCR…</string>
     <string name="chat_empty_title">Start a conversation</string>
     <string name="chat_empty_subtitle">Ask anything, analyze photos &amp; screenshots, talk hands-free in Bengali, English, or Hindi, or open the Prompt Library.</string>
@@ -77,29 +77,29 @@
     <string name="chat_copied_snackbar">Copied to clipboard</string>
     <string name="chat_code_copied_snackbar">Code copied to clipboard</string>
     <string name="chat_exported_snackbar">Transcript exported</string>
-    <string name="chat_loading_label">Pikaa AI is thinking…</string>
+    <string name="chat_loading_label">Novexa is thinking…</string>
     <string name="chat_streaming_badge">Streaming</string>
     <string name="chat_error_badge">Connection Error</string>
     <string name="chat_offline_banner">No internet connection — reconnect to stream replies</string>
     <string name="chat_network_error_banner">Couldn\'t complete the response. Check your connection and retry.</string>
     <string name="chat_stopped_label">Generation stopped by user.</string>
     <string name="chat_sender_user">You</string>
-    <string name="chat_sender_ai">Pikaa AI</string>
+    <string name="chat_sender_ai">Novexa</string>
     <string name="cd_scroll_to_bottom">Scroll to latest messages</string>
     <string name="cd_dismiss_banner">Dismiss error banner</string>
 
     <!-- AI Voice Assistant (Phase 4) -->
     <string name="voice_quick_pill">Voice AI</string>
-    <string name="voice_overlay_title">Pikaa Voice Live</string>
+    <string name="voice_overlay_title">Novexa Voice Live</string>
     <string name="voice_status_listening">Listening…</string>
-    <string name="voice_status_thinking">Pikaa AI is thinking…</string>
-    <string name="voice_status_speaking">Pikaa AI is speaking…</string>
+    <string name="voice_status_thinking">Novexa is thinking…</string>
+    <string name="voice_status_speaking">Novexa is speaking…</string>
     <string name="voice_status_idle">Ready to talk</string>
     <string name="voice_hint_interrupt">Tap the glowing orb to interrupt AI &amp; speak</string>
     <string name="voice_hint_listening">Speak naturally — multilingual low-latency voice active</string>
     <string name="voice_hint_thinking">Synthesizing response…</string>
     <string name="voice_hint_idle">Tap the orb below to start speaking</string>
-    <string name="voice_transcript_placeholder">Your live voice transcript and Pikaa AI\'s spoken response will appear here.</string>
+    <string name="voice_transcript_placeholder">Your live voice transcript and Novexa\'s spoken response will appear here.</string>
     <string name="voice_action_interrupt">Tap to Interrupt</string>
     <string name="voice_action_done_speaking">Finish Speaking</string>
     <string name="voice_action_tap_to_talk">Tap to Speak</string>
@@ -155,7 +155,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Personalize your Pikaa AI workspace</string>
+    <string name="settings_subtitle">Personalize your Novexa workspace</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_theme_dark">Dark Liquid Glass</string>
     <string name="settings_theme_dark_desc">Obsidian backdrop with luminous refraction</string>
@@ -176,7 +176,7 @@
     <string name="settings_persona_title">Active AI Persona</string>
     <string name="settings_persona_dialog_title">Choose AI Persona</string>
     <string name="settings_custom_instructions_title">Custom System Instructions</string>
-    <string name="settings_custom_instructions_desc">Add persistent guidelines or context that Pikaa AI will follow in every chat.</string>
+    <string name="settings_custom_instructions_desc">Add persistent guidelines or context that Novexa will follow in every chat.</string>
     <string name="settings_custom_instructions_placeholder">e.g. Prefer Kotlin &amp; Jetpack Compose examples, keep answers concise…</string>
     <string name="settings_custom_instructions_saved_snackbar">Custom instructions saved</string>
     <string name="settings_custom_instructions_cleared_snackbar">Custom instructions cleared</string>
@@ -211,12 +211,12 @@
     <string name="settings_clear_history_dialog_title">Clear All Local History?</string>
     <string name="settings_clear_history_dialog_body">This permanently deletes all conversations and messages stored in the local Room database on this device.</string>
     <string name="settings_clear_history_done">Local chat history cleared</string>
-    <string name="settings_about_title">About Pikaa AI</string>
+    <string name="settings_about_title">About Novexa</string>
     <string name="settings_about_subtitle">Version 1.0.0 · Voice, Vision &amp; Live AI</string>
-    <string name="settings_about_body">Pikaa AI is a Kotlin and Jetpack Compose AI workspace crafted with a dark Liquid Glass design system.\n\nFeatures live streaming AI, Hands-free Voice Assistant (STT &amp; TTS in Bengali, English, and Hindi), Multimodal Image Vision (Groq Vision &amp; Gemini Vision), on-device Google ML Kit OCR, AI Image Generation &amp; Editing, local Room persistence, and Jetpack DataStore preferences.</string>
+    <string name="settings_about_body">Novexa is a Kotlin and Jetpack Compose AI workspace crafted with a dark Liquid Glass design system.\n\nFeatures live streaming AI, Hands-free Voice Assistant (STT &amp; TTS in Bengali, English, and Hindi), Multimodal Image Vision (Groq Vision &amp; Gemini Vision), on-device Google ML Kit OCR, AI Image Generation &amp; Editing, local Room persistence, and Jetpack DataStore preferences.</string>
     <string name="settings_privacy_title">Privacy Information</string>
     <string name="settings_privacy_subtitle">Local history, on-device OCR &amp; App Check protected AI</string>
-    <string name="settings_privacy_body">How Pikaa AI handles your data:\n\n• Conversations, messages, and attached thumbnails are stored locally in an on-device Room SQLite database.\n• OCR text extraction runs 100% on-device using Google ML Kit Text Recognition.\n• Voice recognition and speech synthesis use Android system SpeechRecognizer and TextToSpeech APIs.\n• Prompts and Base64 vision attachments are sent securely over HTTPS to Gemini via Firebase AI Logic with App Check attestation (or via your optional Groq Vision / Gemini API keys).</string>
+    <string name="settings_privacy_body">How Novexa handles your data:\n\n• Conversations, messages, and attached thumbnails are stored locally in an on-device Room SQLite database.\n• OCR text extraction runs 100% on-device using Google ML Kit Text Recognition.\n• Voice recognition and speech synthesis use Android system SpeechRecognizer and TextToSpeech APIs.\n• Prompts and Base64 vision attachments are sent securely over HTTPS to Gemini via Firebase AI Logic with App Check attestation (or via your optional Groq Vision / Gemini API keys).</string>
     <string name="action_close">Close</string>
     <string name="action_clear">Clear All</string>
     <string name="action_clear_key">Clear</string>
@@ -313,7 +313,7 @@
     <string name="settings_section_account">Account &amp; Personal Memory</string>
     <string name="settings_profile_row_subtitle">Guest mode, profile info, JSON data export &amp; full reset</string>
     <string name="settings_memory_title">Personal Memory (Opt-in)</string>
-    <string name="settings_memory_desc">Store preferences or facts locally in Room so Pikaa AI personalizes answers. View or delete anytime.</string>
+    <string name="settings_memory_desc">Store preferences or facts locally in Room so Novexa personalizes answers. View or delete anytime.</string>
     <string name="settings_memory_input_hint">Add a fact (e.g., I am a CS student learning Kotlin)…</string>
     <string name="settings_memory_add_action">Save Memory</string>
     <string name="settings_memory_empty_hint">No personal memories stored yet. Add one above or type \"Remember that …\" in Chat.</string>
@@ -330,7 +330,7 @@
     <string name="profile_guest_badge">Guest Mode · Local Only</string>
     <string name="profile_local_account_badge">Local Workspace Profile</string>
     <string name="profile_guest_mode_title">Guest Mode</string>
-    <string name="profile_guest_mode_desc">Use Pikaa AI anonymously without storing personal name or email details.</string>
+    <string name="profile_guest_mode_desc">Use Novexa anonymously without storing personal name or email details.</string>
     <string name="profile_name_label">Display Name</string>
     <string name="profile_email_label">Email (Optional, stored locally)</string>
     <string name="profile_bio_label">Short Bio / Focus Area</string>
@@ -350,7 +350,7 @@
 
     <string name="privacy_about_title">Privacy Policy &amp; About</string>
     <string name="privacy_about_subtitle">Transparent on-device architecture &amp; permissions</string>
-    <string name="privacy_about_intro">Pikaa AI is a Kotlin &amp; Jetpack Compose AI workspace designed with a dark Liquid Glass aesthetic, combining live AI streaming, Voice &amp; Vision, Study &amp; Code Hub, Productivity Suite, Personal Memory, and Android Assistant actions.</string>
+    <string name="privacy_about_intro">Novexa is a Kotlin &amp; Jetpack Compose AI workspace designed with a dark Liquid Glass aesthetic, combining live AI streaming, Voice &amp; Vision, Study &amp; Code Hub, Productivity Suite, Personal Memory, and Android Assistant actions.</string>
     <string name="privacy_section_local_storage_title">On-Device Room &amp; DataStore Storage</string>
     <string name="privacy_section_local_storage_body">Your chat conversations, personal memory facts, notes, to-dos, daily planner events, reminders, and extracted PDF text are stored strictly on your device in an encrypted Android app sandbox using Room SQLite and Jetpack DataStore. You can export everything as JSON or wipe all data with one tap.</string>
     <string name="privacy_section_memory_title">Opt-In Personal Memory Control</string>
@@ -386,7 +386,7 @@
     <string name="image_action_save_gallery">Save to Gallery</string>
     <string name="image_action_save_short">Save</string>
     <string name="image_action_share">Share</string>
-    <string name="image_saved_to_gallery">Image saved to Pictures/PikaaAI</string>
+    <string name="image_saved_to_gallery">Image saved to Pictures/Novexa</string>
     <string name="image_save_failed">Could not save image to gallery</string>
     <string name="image_share_failed">Could not share image</string>
 
@@ -423,7 +423,7 @@
 
     <string name="profile_sign_in_or_create">Sign In / Create Account</string>
     <string name="profile_logout_action">Log Out</string>
-    <string name="profile_logout_dialog_title">Log out of Pikaa AI?</string>
+    <string name="profile_logout_dialog_title">Log out of Novexa?</string>
     <string name="profile_logout_dialog_body">Your encrypted auth token will be cleared and you will return to Guest Mode. Your local chats remain safely on this device.</string>
     <string name="profile_logged_out_snackbar">Logged out. Now using Guest Mode.</string>
     <string name="profile_cloud_sync_title">Cloud Sync</string>
@@ -452,7 +452,7 @@
     <string name="settings_fair_usage_title">Fair Usage Policy</string>
     <string name="settings_fair_usage_subtitle">Daily usage meter, guest vs signed-in quotas &amp; rate protection</string>
     <string name="settings_feedback_title">Send Feedback</string>
-    <string name="settings_feedback_subtitle">Report bugs, request features or rate your Pikaa AI experience</string>
+    <string name="settings_feedback_subtitle">Report bugs, request features or rate your Novexa experience</string>
     <string name="settings_diagnostics_title">Usage Analytics &amp; Crash Logs</string>
     <string name="settings_diagnostics_subtitle">Local usage counters, sanitized crash diagnostics &amp; export</string>
 
@@ -473,7 +473,7 @@
     <string name="permission_action_settings">Settings</string>
     <string name="permission_open_system_settings">Open Android App Settings</string>
     <string name="permissions_privacy_note_title">Least-Privilege Guarantee</string>
-    <string name="permissions_privacy_note_body">Pikaa AI only requests permissions when you actively use a feature and never requests broad storage permissions.</string>
+    <string name="permissions_privacy_note_body">Novexa only requests permissions when you actively use a feature and never requests broad storage permissions.</string>
 
     <string name="legal_hub_subtitle">Transparent privacy, terms &amp; fair usage policies</string>
     <string name="legal_tab_privacy">Privacy</string>
@@ -488,20 +488,20 @@
     <string name="fair_usage_remaining_fmt">%1$d messages remaining today</string>
     <string name="fair_usage_all_time_fmt">%1$d total sent</string>
     <string name="fair_usage_quotas_title">Daily Quotas &amp; Automatic Reset</string>
-    <string name="fair_usage_quotas_body">To keep Pikaa AI fast, reliable, and free for everyone, daily usage meters track AI responses generated each calendar day and automatically reset at midnight local time.</string>
+    <string name="fair_usage_quotas_body">To keep Novexa fast, reliable, and free for everyone, daily usage meters track AI responses generated each calendar day and automatically reset at midnight local time.</string>
     <string name="fair_usage_tiers_title">Guest vs Signed-In Allowances</string>
     <string name="fair_usage_tiers_body">Guest Mode includes 50 daily AI messages with full offline productivity tools. Signing in with Email or Google unlocks 150 daily messages plus Cloud Sync readiness. Supplying your own encrypted API key bypasses shared backend rate limits.</string>
     <string name="fair_usage_abuse_title">Rate Protection &amp; Abuse Prevention</string>
     <string name="fair_usage_abuse_body">Automated scraping, credential sharing, or bypassing rate limiters is prohibited. Our FastAPI backend enforces per-IP burst and daily rate protection so real users always stay responsive.</string>
 
-    <string name="terms_acceptance_title">1. Using Pikaa AI</string>
-    <string name="terms_acceptance_body">By using Pikaa AI, you agree to use its chat, voice, vision, study, and productivity tools responsibly and in compliance with applicable laws.</string>
+    <string name="terms_acceptance_title">1. Using Novexa</string>
+    <string name="terms_acceptance_body">By using Novexa, you agree to use its chat, voice, vision, study, and productivity tools responsibly and in compliance with applicable laws.</string>
     <string name="terms_ai_accuracy_title">2. AI-Generated Content</string>
     <string name="terms_ai_accuracy_body">AI responses, code snippets, translations, and research reports are generated probabilistically. Always verify critical medical, legal, financial, or production engineering outputs independently.</string>
     <string name="terms_ownership_title">3. Your Content &amp; Data Control</string>
     <string name="terms_ownership_body">You retain ownership of your prompts, notes, files, and creations. You may export a full JSON backup or permanently delete your account and all local data at any time from User Profile.</string>
     <string name="terms_acceptable_use_title">4. Acceptable Use</string>
-    <string name="terms_acceptable_use_body">Do not use Pikaa AI to generate harmful, deceptive, illegal, or abusive content, or to attempt unauthorized access to external systems.</string>
+    <string name="terms_acceptable_use_body">Do not use Novexa to generate harmful, deceptive, illegal, or abusive content, or to attempt unauthorized access to external systems.</string>
 
     <string name="diagnostics_title">Usage Analytics &amp; Crash Logs</string>
     <string name="diagnostics_subtitle">Privacy-first local telemetry ready for Firebase Analytics / Crashlytics</string>
@@ -526,7 +526,7 @@
     <string name="diagnostics_test_logged_snackbar">Sanitized test error recorded.</string>
 
     <string name="feedback_title">Send Feedback</string>
-    <string name="feedback_subtitle">Help us make Pikaa AI faster, smarter &amp; cleaner</string>
+    <string name="feedback_subtitle">Help us make Novexa faster, smarter &amp; cleaner</string>
     <string name="feedback_category_label">Category</string>
     <string name="feedback_rating_label">How is your experience?</string>
     <string name="feedback_subject_label">Subject (Optional)</string>
@@ -534,20 +534,20 @@
     <string name="feedback_attach_diagnostics_title">Include Sanitized Diagnostics</string>
     <string name="feedback_attach_diagnostics_desc">Attaches device model, app version &amp; redacted crash logs (no secrets or chats)</string>
     <string name="feedback_submit_action">Prepare &amp; Send Feedback</string>
-    <string name="feedback_sent_snackbar">Feedback prepared! Thank you for helping improve Pikaa AI.</string>
+    <string name="feedback_sent_snackbar">Feedback prepared! Thank you for helping improve Novexa.</string>
     <string name="feedback_empty_error">Please enter your feedback details first.</string>
 
     <!-- Phase 10: Android App Shortcuts & Optional Notification Summary -->
     <string name="shortcut_new_chat_short">New Chat</string>
-    <string name="shortcut_new_chat_long">Start a New Pikaa AI Chat</string>
+    <string name="shortcut_new_chat_long">Start a New Novexa Chat</string>
     <string name="shortcut_voice_short">Voice AI</string>
     <string name="shortcut_voice_long">Open Hands-Free Voice Assistant</string>
     <string name="shortcut_study_short">Study Hub</string>
     <string name="shortcut_study_long">Open Study &amp; Code Helper</string>
 
-    <string name="notification_listener_label">Pikaa AI Notification Summary</string>
+    <string name="notification_listener_label">Novexa Notification Summary</string>
     <string name="settings_notif_summary_title">Optional Notification Summary</string>
-    <string name="settings_notif_summary_desc">Opt in so Pikaa AI can summarize recent notifications on request (kept in memory only, never saved to disk)</string>
+    <string name="settings_notif_summary_desc">Opt in so Novexa can summarize recent notifications on request (kept in memory only, never saved to disk)</string>
     <string name="settings_notif_access_title">Android Notification Access</string>
     <string name="settings_notif_access_granted">Connected · Tap to manage Notification Access in Android Settings</string>
     <string name="settings_notif_access_denied">Not enabled · Tap to open Android Notification Access settings</string>
@@ -557,7 +557,7 @@
     <string name="api_providers_title">API Providers &amp; Keys</string>
     <string name="api_providers_subtitle">Connect Groq, Gemini, OpenRouter, OpenAI, DeepSeek or any custom OpenAI-compatible URL</string>
     <string name="api_providers_subtitle_encrypted">Encrypted in Android Keystore (AES-256-GCM) · Switch providers anytime</string>
-    <string name="api_provider_builtin_name">Built-in Pikaa AI (Default)</string>
+    <string name="api_provider_builtin_name">Built-in Novexa (Default)</string>
     <string name="api_provider_builtin_desc">Zero-config Gemini / Backend routing</string>
     <string name="api_provider_active_badge">Active</string>
     <string name="api_providers_empty_hint">No custom API profiles saved yet. Tap "+ Add Custom API" to connect Groq, Gemini, OpenRouter, OpenAI, DeepSeek, or your own endpoint.</string>
@@ -628,7 +628,7 @@
     <string name="memory_disable_wipe_action">Disable Memory Completely &amp; Wipe Vault</string>
     <string name="memory_search_placeholder">Search memories by keyword, tag, or topic…</string>
     <string name="memory_hub_empty_title">No matching memories</string>
-    <string name="memory_hub_empty_subtitle">Add facts about your preferences, goals, projects, or study topics so Pikaa AI remembers what matters to you.</string>
+    <string name="memory_hub_empty_subtitle">Add facts about your preferences, goals, projects, or study topics so Novexa remembers what matters to you.</string>
     <string name="memory_disable_wipe_dialog_title">Disable Memory &amp; Wipe All Facts?</string>
     <string name="memory_disable_wipe_dialog_body">This will immediately turn off AI Memory and permanently erase all encrypted memories from local storage.</string>
     <string name="memory_disable_wipe_confirm">Disable &amp; Wipe</string>
@@ -812,4 +812,158 @@
     <string name="settings_voice_vad_desc">Use low-latency AudioRecord energy detection where supported with automatic fallback</string>
     <string name="settings_voice_barge_in_title">Natural Voice Barge-In</string>
     <string name="settings_voice_barge_in_desc">Interrupt AI simply by speaking when hardware echo cancellation is supported</string>
+
+    <!-- Phase 29: Opt-In Intelligent Notifications -->
+    <string name="cd_open_notifications">Open Intelligent Notifications Center</string>
+    <string name="cd_schedule_deadline_alert">Schedule task deadline alert</string>
+    <string name="cd_schedule_study_alert">Schedule study block alert</string>
+    <string name="settings_notif_center_title">Intelligent Notifications Center</string>
+    <string name="prod_task_deadline_alert_snackbar">Opt-in task deadline alert scheduled.</string>
+    <string name="prod_study_event_alert_snackbar">Opt-in study schedule alert scheduled.</string>
+    <string name="prod_smart_notif_banner_title">Intelligent Notifications &amp; Quiet Hours</string>
+    <string name="prod_smart_notif_banner_desc">Configure opt-in study schedules, task deadlines, saved research digests, quiet hours &amp; history</string>
+    <string name="notif_center_title">Smart Notifications</string>
+    <string name="notif_center_subtitle">100% opt-in alerts · quiet hours · history</string>
+    <string name="notif_new_alert_action">Schedule Smart Alert</string>
+    <string name="notif_new_alert_short">New</string>
+    <string name="notif_master_opt_in_title">Opt-In Smart Notifications</string>
+    <string name="notif_master_opt_in_on_desc">%1$d alert categories enabled · Novexa never sends unsolicited alerts</string>
+    <string name="notif_master_opt_in_off_desc">Disabled by default — zero unsolicited notifications will ever be sent</string>
+    <string name="notif_quiet_now_banner">Quiet Hours active now (%1$s)</string>
+    <string name="notif_permission_needed_title">Android notification permission off</string>
+    <string name="notif_permission_needed_desc">Enable permission so your scheduled opt-in alerts can appear on this device.</string>
+    <string name="notif_grant_action">Allow</string>
+    <string name="notif_open_settings_action">Settings</string>
+    <string name="notif_filter_all">All</string>
+    <string name="notif_quick_link_title">1-Tap Schedule from Your Tools</string>
+    <string name="notif_quick_link_subtitle">Tap any active task, study block, or saved research doc to create an opt-in alert</string>
+    <string name="notif_empty_rules_title">No smart alerts scheduled yet</string>
+    <string name="notif_empty_rules_subtitle">Novexa only notifies you for reminders, study schedules, task deadlines, research check-ins, or custom AI briefs you explicitly set.</string>
+    <string name="notif_rule_paused_opt_out">Paused — enable this category in Preferences to deliver</string>
+    <string name="notif_connected_tools_title">INTEGRATED PRODUCTIVITY TOOLS</string>
+    <string name="notif_categories_section_title">Opt-In Alert Categories</string>
+    <string name="notif_categories_section_desc">Choose exactly which notification types Novexa is allowed to send.</string>
+    <string name="notif_quiet_hours_title">Quiet Hours</string>
+    <string name="notif_quiet_hours_desc">Pause alert sounds and pop-ups during your focus or sleep window</string>
+    <string name="notif_quiet_window_label">QUIET WINDOW</string>
+    <string name="notif_edit_hours_action">Edit Hours</string>
+    <string name="notif_quiet_behavior_label">DURING QUIET HOURS</string>
+    <string name="notif_quiet_window_dialog_title">Set Quiet Hours Window</string>
+    <string name="notif_quiet_start_label">Start Time</string>
+    <string name="notif_quiet_end_label">End Time</string>
+    <string name="notif_diagnostics_section_title">Android Permission &amp; Test</string>
+    <string name="notif_diagnostics_section_desc">Verify delivery on your device or open Android notification channels.</string>
+    <string name="notif_android_settings_short">System Channels</string>
+    <string name="notif_send_test_action">Send Test</string>
+    <string name="notif_mark_all_read">Mark All Read</string>
+    <string name="notif_clear_history">Clear History</string>
+    <string name="notif_history_empty_title">No notification history yet</string>
+    <string name="notif_history_empty_subtitle">Delivered, deferred, or silenced opt-in alerts appear here so you never miss an update.</string>
+    <string name="notif_open_linked_tool">Open linked tool</string>
+    <string name="notif_dialog_create_title">Schedule Smart Alert</string>
+    <string name="notif_dialog_edit_title">Edit Smart Alert</string>
+    <string name="notif_dialog_opt_in_notice">Saving this alert opts you into its category. You can pause or delete it anytime.</string>
+    <string name="notif_dialog_category_label">ALERT CATEGORY</string>
+    <string name="notif_dialog_title_label">Alert Title</string>
+    <string name="notif_dialog_message_label">Notification Message</string>
+    <string name="notif_dialog_message_hint">Short note shown in the alert (also used as offline fallback)</string>
+    <string name="notif_dialog_ai_prompt_label">Optional AI Briefing Prompt</string>
+    <string name="notif_dialog_ai_prompt_hint">e.g., Give me a 2-sentence study tip or latest check-in prompt when this fires</string>
+    <string name="notif_dialog_when_label">SCHEDULE TIME</string>
+    <string name="notif_dialog_repeat_label">REPEAT CADENCE</string>
+    <string name="notif_dialog_save_action">Schedule Alert</string>
+    <string name="notif_rule_saved_snackbar">Opt-in smart notification scheduled.</string>
+    <string name="notif_permission_granted_snackbar">Android notification permission granted.</string>
+    <string name="notif_permission_denied_snackbar">Notification permission denied — alerts will still log to History.</string>
+    <string name="notif_test_sent_snackbar">Test notification sent! Logged in History.</string>
+    <string name="notif_test_blocked_snackbar">Notifications are blocked in Android Settings.</string>
+
+    <!-- Phase 30: Global Search -->
+    <string name="cd_open_global_search">Open Global Search</string>
+    <string name="cd_cycle_sort">Switch sort order</string>
+    <string name="cd_preview_result">Preview highlighted match</string>
+    <string name="home_global_search_hint">Search chats, files, notes, memories, research…</string>
+    <string name="search_badge_all_local">7 Stores</string>
+    <string name="search_global_placeholder">Search everything locally…</string>
+    <string name="search_scope_all">All</string>
+    <string name="search_searching_status">Searching local database…</string>
+    <string name="search_results_meta">%1$d results · %2$d ms</string>
+    <string name="search_reset_filters">Reset</string>
+    <string name="search_recent_title">Recent Searches</string>
+    <string name="search_clear_recent">Clear All</string>
+    <string name="search_browse_stores_title">Browse Local Knowledge Base</string>
+    <string name="search_indexed_total_badge">%1$d local items</string>
+    <string name="search_privacy_local_hint">Fast offline search runs directly against your encrypted local Room database across chats, messages, files, notes, memories, workspace docs &amp; saved research.</string>
+    <string name="search_no_results_title">No matching items found</string>
+    <string name="search_no_results_subtitle">Try fewer keywords, switch category filters, or widen your date range.</string>
+    <string name="search_custom_date_title">Custom Date Range</string>
+    <string name="search_date_from_label">START DATE</string>
+    <string name="search_date_to_label">END DATE</string>
+    <string name="search_apply_date_action">Apply Range</string>
+    <string name="search_open_source_action">Open Source</string>
+    <string name="search_copy_action">Copy</string>
+
+    <!-- Phase 32: Accessibility -->
+    <string name="settings_section_accessibility">Accessibility</string>
+    <string name="settings_text_size_title">Text Size</string>
+    <string name="settings_text_size_subtitle">Scale text across Novexa alongside your Android font size (%1$d%%)</string>
+    <string name="settings_text_size_preview">Novexa stays crisp, readable, and balanced at your preferred text size.</string>
+    <string name="settings_text_size_reset">Reset 100%</string>
+    <string name="settings_high_contrast_title">High Contrast Mode</string>
+    <string name="settings_high_contrast_subtitle">Boost text, borders, focus rings, and chart legibility while keeping Liquid Glass depth</string>
+    <string name="settings_reduced_motion_title">Reduce Motion</string>
+    <string name="settings_reduced_motion_subtitle">Disable floating aura drift, pulsing loaders, and screen transition animations</string>
+    <string name="settings_reduced_motion_system_note">Android Remove Animations is currently active on this device.</string>
+    <string name="settings_keyboard_shortcuts_title">Keyboard Navigation</string>
+    <string name="settings_keyboard_shortcuts_subtitle">Tab/Arrow to move focus · Ctrl+1–4 switch tabs · Ctrl+N new chat · Ctrl+K search · Esc back</string>
+    <string name="chart_view_data_table">View Data Table</string>
+    <string name="chart_hide_data_table">Hide Data Table</string>
+    <string name="chart_table_col_label">Category</string>
+    <string name="chart_table_col_value">Value</string>
+    <string name="chart_table_col_share">Share</string>
+    <string name="cd_dismiss">Dismiss</string>
+
+    <!-- Phase 33: Encrypted Backup & Selective Restore -->
+    <string name="settings_backup_restore_title">Backup &amp; Restore</string>
+    <string name="settings_backup_restore_subtitle">Encrypted local backup, validation, duplicate protection &amp; selective restore</string>
+    <string name="profile_open_backup_center_action">Encrypted Backup &amp; Restore</string>
+    <string name="backup_screen_title">Backup &amp; Restore</string>
+    <string name="backup_screen_subtitle">Private, user-controlled local backups across all 7 stores</string>
+    <string name="backup_privacy_banner_title">Private &amp; Local by Design</string>
+    <string name="backup_privacy_banner_body">Backups are saved only where you choose on your device using Android Storage Access. API keys, auth tokens, and account credentials are never exported.</string>
+    <string name="backup_tab_export">Create Backup</string>
+    <string name="backup_tab_restore">Restore Backup</string>
+    <string name="backup_export_categories_title">Choose Data to Back Up</string>
+    <string name="backup_export_categories_subtitle">%1$d of %2$d categories selected</string>
+    <string name="backup_select_all">Select All</string>
+    <string name="backup_deselect_all">Clear All</string>
+    <string name="backup_encryption_title">Backup Protection</string>
+    <string name="backup_mode_encrypted">AES-256 Encrypted</string>
+    <string name="backup_mode_encrypted_sub">Recommended · Passphrase locked</string>
+    <string name="backup_mode_standard">Standard JSON</string>
+    <string name="backup_mode_standard_sub">Unencrypted · Skips encrypted memories</string>
+    <string name="backup_passphrase_label">Backup Passphrase</string>
+    <string name="backup_passphrase_hint">At least 8 characters</string>
+    <string name="backup_confirm_passphrase_label">Confirm Passphrase</string>
+    <string name="backup_passphrase_mismatch">Passphrases do not match.</string>
+    <string name="backup_passphrase_warning">Novexa cannot recover lost passphrases. Store your passphrase safely before restoring on another device.</string>
+    <string name="backup_show_passphrase">Show passphrase</string>
+    <string name="backup_hide_passphrase">Hide passphrase</string>
+    <string name="backup_standard_json_warning">Unencrypted JSON files can be read by any text viewer. Use AES-256 encryption for private chats and personal data.</string>
+    <string name="backup_standard_json_warning_with_memories">Unencrypted JSON excludes encrypted-at-rest personal memories automatically to protect privacy. Switch to AES-256 Encrypted to back up everything.</string>
+    <string name="backup_export_encrypted_cta">Save Encrypted Backup</string>
+    <string name="backup_export_standard_cta">Save Standard Backup</string>
+    <string name="backup_export_success_title">Backup Saved Successfully</string>
+    <string name="backup_restore_pick_title">Inspect &amp; Restore a Backup</string>
+    <string name="backup_restore_pick_desc">Choose a Novexa backup file to verify integrity, preview its contents, and selectively restore without duplicating existing data.</string>
+    <string name="backup_choose_file_cta">Choose Backup File</string>
+    <string name="backup_unlock_title">Unlock Encrypted Backup</string>
+    <string name="backup_unlock_passphrase_label">Enter Backup Passphrase</string>
+    <string name="backup_unlock_cta">Verify &amp; Unlock</string>
+    <string name="backup_verified_archive_title">Verified Backup Ready</string>
+    <string name="backup_selective_restore_title">Selective Restore</string>
+    <string name="backup_selective_restore_subtitle">%1$d of %2$d available categories selected</string>
+    <string name="backup_duplicate_policy_title">Duplicate Handling</string>
+    <string name="backup_execute_restore_cta">Restore Selected (%1$d)</string>
+    <string name="backup_restore_report_title">Restore Complete</string>
 </resources>

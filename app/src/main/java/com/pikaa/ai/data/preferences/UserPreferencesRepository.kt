@@ -15,7 +15,11 @@ import com.pikaa.ai.data.security.EncryptedSecretStore
 import com.pikaa.ai.domain.model.AiPersona
 import com.pikaa.ai.domain.model.AppLanguage
 import com.pikaa.ai.domain.model.AuthProviderType
+import com.pikaa.ai.domain.model.BackupSettingsPayload
 import com.pikaa.ai.domain.model.DailyUsageSnapshot
+import com.pikaa.ai.domain.model.IntelligentNotificationCategory
+import com.pikaa.ai.domain.model.IntelligentNotificationPreferences
+import com.pikaa.ai.domain.model.QuietHoursBehavior
 import com.pikaa.ai.domain.model.ResponseStyle
 import com.pikaa.ai.domain.model.ThemeMode
 import com.pikaa.ai.domain.model.TtsVoicePreset
@@ -87,6 +91,25 @@ class UserPreferencesRepository(
         val VAD_BARGE_IN_ENABLED = booleanPreferencesKey("vad_barge_in_enabled")
         val VAD_SENSITIVITY = floatPreferencesKey("vad_sensitivity")
         val STREAMING_VOICE_PLAYBACK_ENABLED = booleanPreferencesKey("streaming_voice_playback_enabled")
+
+        // Phase 29 opt-in intelligent notifications & quiet hours keys (strictly opt-in defaults = false)
+        val NOTIF_MASTER_OPT_IN = booleanPreferencesKey("notif_master_opt_in")
+        val NOTIF_REMINDERS_OPT_IN = booleanPreferencesKey("notif_reminders_opt_in")
+        val NOTIF_STUDY_SCHEDULES_OPT_IN = booleanPreferencesKey("notif_study_schedules_opt_in")
+        val NOTIF_TASK_DEADLINES_OPT_IN = booleanPreferencesKey("notif_task_deadlines_opt_in")
+        val NOTIF_RESEARCH_UPDATES_OPT_IN = booleanPreferencesKey("notif_research_updates_opt_in")
+        val NOTIF_CUSTOM_AI_OPT_IN = booleanPreferencesKey("notif_custom_ai_opt_in")
+        val NOTIF_QUIET_HOURS_ENABLED = booleanPreferencesKey("notif_quiet_hours_enabled")
+        val NOTIF_QUIET_START_HOUR = intPreferencesKey("notif_quiet_start_hour")
+        val NOTIF_QUIET_START_MINUTE = intPreferencesKey("notif_quiet_start_minute")
+        val NOTIF_QUIET_END_HOUR = intPreferencesKey("notif_quiet_end_hour")
+        val NOTIF_QUIET_END_MINUTE = intPreferencesKey("notif_quiet_end_minute")
+        val NOTIF_QUIET_BEHAVIOR = stringPreferencesKey("notif_quiet_behavior")
+
+        // Phase 32 accessibility keys
+        val ACCESSIBILITY_TEXT_SCALE = floatPreferencesKey("accessibility_text_scale")
+        val ACCESSIBILITY_HIGH_CONTRAST = booleanPreferencesKey("accessibility_high_contrast")
+        val ACCESSIBILITY_REDUCED_MOTION = booleanPreferencesKey("accessibility_reduced_motion")
     }
 
     val isEncryptedStorageActive: Boolean
@@ -166,7 +189,10 @@ class UserPreferencesRepository(
             vadEnabled = prefs[Keys.VAD_ENABLED] ?: true,
             vadBargeInEnabled = prefs[Keys.VAD_BARGE_IN_ENABLED] ?: true,
             vadSensitivity = (prefs[Keys.VAD_SENSITIVITY] ?: 0.55f).coerceIn(0.2f, 0.9f),
-            streamingVoicePlaybackEnabled = prefs[Keys.STREAMING_VOICE_PLAYBACK_ENABLED] ?: true
+            streamingVoicePlaybackEnabled = prefs[Keys.STREAMING_VOICE_PLAYBACK_ENABLED] ?: true,
+            textScaleFactor = (prefs[Keys.ACCESSIBILITY_TEXT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.50f),
+            highContrastEnabled = prefs[Keys.ACCESSIBILITY_HIGH_CONTRAST] ?: false,
+            reducedMotionEnabled = prefs[Keys.ACCESSIBILITY_REDUCED_MOTION] ?: false
         )
     }
 
@@ -184,6 +210,26 @@ class UserPreferencesRepository(
             isGuestTier = isGuest
         )
     }
+
+    val intelligentNotificationPrefsFlow: Flow<IntelligentNotificationPreferences> = rawDataFlow.map { prefs ->
+        IntelligentNotificationPreferences(
+            masterOptInEnabled = prefs[Keys.NOTIF_MASTER_OPT_IN] ?: false,
+            remindersEnabled = prefs[Keys.NOTIF_REMINDERS_OPT_IN] ?: false,
+            studySchedulesEnabled = prefs[Keys.NOTIF_STUDY_SCHEDULES_OPT_IN] ?: false,
+            taskDeadlinesEnabled = prefs[Keys.NOTIF_TASK_DEADLINES_OPT_IN] ?: false,
+            researchUpdatesEnabled = prefs[Keys.NOTIF_RESEARCH_UPDATES_OPT_IN] ?: false,
+            customAiNotificationsEnabled = prefs[Keys.NOTIF_CUSTOM_AI_OPT_IN] ?: false,
+            quietHoursEnabled = prefs[Keys.NOTIF_QUIET_HOURS_ENABLED] ?: false,
+            quietHoursStartHour = (prefs[Keys.NOTIF_QUIET_START_HOUR] ?: 22).coerceIn(0, 23),
+            quietHoursStartMinute = (prefs[Keys.NOTIF_QUIET_START_MINUTE] ?: 0).coerceIn(0, 59),
+            quietHoursEndHour = (prefs[Keys.NOTIF_QUIET_END_HOUR] ?: 7).coerceIn(0, 23),
+            quietHoursEndMinute = (prefs[Keys.NOTIF_QUIET_END_MINUTE] ?: 0).coerceIn(0, 59),
+            quietHoursBehavior = QuietHoursBehavior.fromName(prefs[Keys.NOTIF_QUIET_BEHAVIOR])
+        )
+    }
+
+    suspend fun getIntelligentNotificationPrefsOnce(): IntelligentNotificationPreferences =
+        intelligentNotificationPrefsFlow.first()
 
     /**
      * Migrates any pre-Phase-9 plain-text API keys out of DataStore into the
@@ -386,15 +432,96 @@ class UserPreferencesRepository(
     suspend fun setReminderNotificationsEnabled(enabled: Boolean) {
         context.pikaaDataStore.edit { prefs ->
             prefs[Keys.REMINDER_NOTIFICATIONS_ENABLED] = enabled
+            prefs[Keys.NOTIF_REMINDERS_OPT_IN] = enabled
+            if (enabled) {
+                prefs[Keys.NOTIF_MASTER_OPT_IN] = true
+            }
         }
     }
 
-    suspend fun isReminderNotificationsEnabled(): Boolean =
-        rawDataFlow.first()[Keys.REMINDER_NOTIFICATIONS_ENABLED] ?: true
+    suspend fun isReminderNotificationsEnabled(): Boolean {
+        val prefs = rawDataFlow.first()
+        val explicitOptIn = prefs[Keys.NOTIF_MASTER_OPT_IN]
+        return if (explicitOptIn != null) {
+            explicitOptIn && (prefs[Keys.NOTIF_REMINDERS_OPT_IN] ?: false)
+        } else {
+            prefs[Keys.REMINDER_NOTIFICATIONS_ENABLED] ?: false
+        }
+    }
 
     suspend fun setAiUpdateNotificationsEnabled(enabled: Boolean) {
         context.pikaaDataStore.edit { prefs ->
             prefs[Keys.AI_UPDATE_NOTIFICATIONS_ENABLED] = enabled
+            prefs[Keys.NOTIF_CUSTOM_AI_OPT_IN] = enabled
+            if (enabled) {
+                prefs[Keys.NOTIF_MASTER_OPT_IN] = true
+            }
+        }
+    }
+
+    suspend fun setIntelligentNotificationsMasterOptIn(enabled: Boolean) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.NOTIF_MASTER_OPT_IN] = enabled
+            if (!enabled) {
+                prefs[Keys.REMINDER_NOTIFICATIONS_ENABLED] = false
+                prefs[Keys.AI_UPDATE_NOTIFICATIONS_ENABLED] = false
+            }
+        }
+    }
+
+    suspend fun setNotificationCategoryOptIn(
+        category: IntelligentNotificationCategory,
+        enabled: Boolean
+    ) {
+        context.pikaaDataStore.edit { prefs ->
+            when (category) {
+                IntelligentNotificationCategory.REMINDER -> {
+                    prefs[Keys.NOTIF_REMINDERS_OPT_IN] = enabled
+                    prefs[Keys.REMINDER_NOTIFICATIONS_ENABLED] = enabled
+                }
+                IntelligentNotificationCategory.STUDY_SCHEDULE -> {
+                    prefs[Keys.NOTIF_STUDY_SCHEDULES_OPT_IN] = enabled
+                }
+                IntelligentNotificationCategory.TASK_DEADLINE -> {
+                    prefs[Keys.NOTIF_TASK_DEADLINES_OPT_IN] = enabled
+                }
+                IntelligentNotificationCategory.RESEARCH_UPDATE -> {
+                    prefs[Keys.NOTIF_RESEARCH_UPDATES_OPT_IN] = enabled
+                }
+                IntelligentNotificationCategory.CUSTOM_AI -> {
+                    prefs[Keys.NOTIF_CUSTOM_AI_OPT_IN] = enabled
+                    prefs[Keys.AI_UPDATE_NOTIFICATIONS_ENABLED] = enabled
+                }
+            }
+            if (enabled) {
+                prefs[Keys.NOTIF_MASTER_OPT_IN] = true
+            }
+        }
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.NOTIF_QUIET_HOURS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setQuietHoursWindow(
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int
+    ) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.NOTIF_QUIET_START_HOUR] = startHour.coerceIn(0, 23)
+            prefs[Keys.NOTIF_QUIET_START_MINUTE] = startMinute.coerceIn(0, 59)
+            prefs[Keys.NOTIF_QUIET_END_HOUR] = endHour.coerceIn(0, 23)
+            prefs[Keys.NOTIF_QUIET_END_MINUTE] = endMinute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setQuietHoursBehavior(behavior: QuietHoursBehavior) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.NOTIF_QUIET_BEHAVIOR] = behavior.name
         }
     }
 
@@ -444,7 +571,7 @@ class UserPreferencesRepository(
         name: String,
         email: String
     ) {
-        val cleanName = name.trim().take(48).ifBlank { if (isGuestMode) "Guest Explorer" else "Pikaa User" }
+        val cleanName = name.trim().take(48).ifBlank { if (isGuestMode) "Guest Explorer" else "Novexa User" }
         val cleanEmail = email.trim().take(80)
         context.pikaaDataStore.edit { prefs ->
             prefs[Keys.AUTH_UID] = uid.ifBlank { "guest_local" }
@@ -461,7 +588,7 @@ class UserPreferencesRepository(
         email: String,
         bio: String
     ) {
-        val cleanName = name.trim().take(48).ifBlank { if (isGuestMode) "Guest Explorer" else "Pikaa User" }
+        val cleanName = name.trim().take(48).ifBlank { if (isGuestMode) "Guest Explorer" else "Novexa User" }
         val cleanEmail = email.trim().take(80)
         val cleanBio = bio.trim().take(240)
         context.pikaaDataStore.edit { prefs ->
@@ -472,6 +599,155 @@ class UserPreferencesRepository(
             prefs[Keys.PROFILE_NAME] = cleanName
             if (cleanEmail.isEmpty()) prefs.remove(Keys.PROFILE_EMAIL) else prefs[Keys.PROFILE_EMAIL] = cleanEmail
             if (cleanBio.isEmpty()) prefs.remove(Keys.PROFILE_BIO) else prefs[Keys.PROFILE_BIO] = cleanBio
+        }
+    }
+
+    suspend fun setTextScaleFactor(scale: Float) {
+        val clamped = scale.coerceIn(0.85f, 1.50f)
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.ACCESSIBILITY_TEXT_SCALE] = clamped
+        }
+    }
+
+    suspend fun setHighContrastEnabled(enabled: Boolean) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.ACCESSIBILITY_HIGH_CONTRAST] = enabled
+        }
+    }
+
+    suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.ACCESSIBILITY_REDUCED_MOTION] = enabled
+        }
+    }
+
+    /**
+     * Exports all user-controlled non-secret preferences for backup.
+     * Strictly excludes API keys, auth tokens, account UIDs, and credentials.
+     */
+    suspend fun exportBackupSettings(): BackupSettingsPayload {
+        val prefs = preferencesFlow.first()
+        val notif = intelligentNotificationPrefsFlow.first()
+        return BackupSettingsPayload(
+            themeMode = prefs.themeMode.name,
+            languageCode = prefs.language.code,
+            responseStyle = prefs.responseStyle.name,
+            persona = prefs.persona.name,
+            customInstructions = prefs.customInstructions,
+            markdownEnabled = prefs.markdownEnabled,
+            showTimestamps = prefs.showTimestamps,
+            sendOnEnter = prefs.sendOnEnter,
+            voiceInputLanguageTag = prefs.voiceInputLanguage.localeTag,
+            ttsVoicePreset = prefs.ttsVoicePreset.name,
+            ttsSpeechRate = prefs.ttsSpeechRate,
+            autoSpeakResponses = prefs.autoSpeakResponses,
+            selectedTtsVoiceName = prefs.selectedTtsVoiceName,
+            continuousVoiceConversation = prefs.continuousVoiceConversation,
+            vadEnabled = prefs.vadEnabled,
+            vadBargeInEnabled = prefs.vadBargeInEnabled,
+            vadSensitivity = prefs.vadSensitivity,
+            streamingVoicePlaybackEnabled = prefs.streamingVoicePlaybackEnabled,
+            memoryEnabled = prefs.memoryEnabled,
+            memoryRequireApproval = prefs.memoryRequireApproval,
+            memoryCrossChatContextEnabled = prefs.memoryCrossChatContextEnabled,
+            memoryEncryptAtRest = prefs.memoryEncryptAtRest,
+            webSearchDefaultEnabled = prefs.webSearchDefaultEnabled,
+            profileName = prefs.profileName,
+            profileBio = prefs.profileBio,
+            analyticsEnabled = prefs.analyticsEnabled,
+            notifMasterOptIn = notif.masterOptInEnabled,
+            notifRemindersOptIn = notif.remindersEnabled,
+            notifStudySchedulesOptIn = notif.studySchedulesEnabled,
+            notifTaskDeadlinesOptIn = notif.taskDeadlinesEnabled,
+            notifResearchUpdatesOptIn = notif.researchUpdatesEnabled,
+            notifCustomAiOptIn = notif.customAiNotificationsEnabled,
+            notifQuietHoursEnabled = notif.quietHoursEnabled,
+            notifQuietStartHour = notif.quietHoursStartHour,
+            notifQuietStartMinute = notif.quietHoursStartMinute,
+            notifQuietEndHour = notif.quietHoursEndHour,
+            notifQuietEndMinute = notif.quietHoursEndMinute,
+            notifQuietBehavior = notif.quietHoursBehavior.name,
+            textScaleFactor = prefs.textScaleFactor,
+            highContrastEnabled = prefs.highContrastEnabled,
+            reducedMotionEnabled = prefs.reducedMotionEnabled
+        )
+    }
+
+    /**
+     * Atomically applies validated non-secret preferences from a backup archive.
+     * Never modifies API keys, encrypted secrets, or active auth session credentials.
+     */
+    suspend fun restoreBackupSettings(payload: BackupSettingsPayload) {
+        val validTheme = if (payload.themeMode == ThemeMode.LIGHT.name) ThemeMode.LIGHT else ThemeMode.DARK
+        val validLang = AppLanguage.fromCode(payload.languageCode)
+        val validStyle = ResponseStyle.fromName(payload.responseStyle)
+        val validPersona = AiPersona.fromName(payload.persona)
+        val validVoiceLang = VoiceInputLanguage.fromTag(payload.voiceInputLanguageTag)
+        val validTtsPreset = TtsVoicePreset.fromName(payload.ttsVoicePreset)
+        val validQuietBehavior = QuietHoursBehavior.fromName(payload.notifQuietBehavior)
+        val cleanInstructions = payload.customInstructions.trim().take(600)
+        val cleanTtsVoice = payload.selectedTtsVoiceName.trim().take(120)
+        val cleanName = payload.profileName.trim().take(48)
+        val cleanBio = payload.profileBio.trim().take(240)
+
+        context.pikaaDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = validTheme.name
+            prefs[Keys.LANGUAGE_CODE] = validLang.code
+            prefs[Keys.RESPONSE_STYLE] = validStyle.name
+            prefs[Keys.AI_PERSONA] = validPersona.name
+            if (cleanInstructions.isEmpty()) {
+                prefs.remove(Keys.CUSTOM_INSTRUCTIONS)
+            } else {
+                prefs[Keys.CUSTOM_INSTRUCTIONS] = cleanInstructions
+            }
+            prefs[Keys.MARKDOWN_ENABLED] = payload.markdownEnabled
+            prefs[Keys.SHOW_TIMESTAMPS] = payload.showTimestamps
+            prefs[Keys.SEND_ON_ENTER] = payload.sendOnEnter
+            prefs[Keys.VOICE_INPUT_LANGUAGE] = validVoiceLang.localeTag
+            prefs[Keys.TTS_VOICE_PRESET] = validTtsPreset.name
+            prefs[Keys.TTS_SPEECH_RATE] = payload.ttsSpeechRate.coerceIn(0.5f, 2.0f)
+            prefs[Keys.AUTO_SPEAK_RESPONSES] = payload.autoSpeakResponses
+            if (cleanTtsVoice.isEmpty()) {
+                prefs.remove(Keys.SELECTED_TTS_VOICE_NAME)
+            } else {
+                prefs[Keys.SELECTED_TTS_VOICE_NAME] = cleanTtsVoice
+            }
+            prefs[Keys.CONTINUOUS_VOICE_CONVERSATION] = payload.continuousVoiceConversation
+            prefs[Keys.VAD_ENABLED] = payload.vadEnabled
+            prefs[Keys.VAD_BARGE_IN_ENABLED] = payload.vadBargeInEnabled
+            prefs[Keys.VAD_SENSITIVITY] = payload.vadSensitivity.coerceIn(0.2f, 0.9f)
+            prefs[Keys.STREAMING_VOICE_PLAYBACK_ENABLED] = payload.streamingVoicePlaybackEnabled
+            prefs[Keys.MEMORY_ENABLED] = payload.memoryEnabled
+            prefs[Keys.MEMORY_REQUIRE_APPROVAL] = payload.memoryRequireApproval
+            prefs[Keys.MEMORY_CROSS_CHAT_CONTEXT] = payload.memoryCrossChatContextEnabled
+            prefs[Keys.MEMORY_ENCRYPT_AT_REST] = payload.memoryEncryptAtRest
+            prefs[Keys.WEB_SEARCH_DEFAULT] = payload.webSearchDefaultEnabled
+            if (cleanName.isNotEmpty()) {
+                prefs[Keys.PROFILE_NAME] = cleanName
+            }
+            if (cleanBio.isEmpty()) {
+                prefs.remove(Keys.PROFILE_BIO)
+            } else {
+                prefs[Keys.PROFILE_BIO] = cleanBio
+            }
+            prefs[Keys.ANALYTICS_ENABLED] = payload.analyticsEnabled
+            prefs[Keys.NOTIF_MASTER_OPT_IN] = payload.notifMasterOptIn
+            prefs[Keys.NOTIF_REMINDERS_OPT_IN] = payload.notifRemindersOptIn
+            prefs[Keys.REMINDER_NOTIFICATIONS_ENABLED] = payload.notifMasterOptIn && payload.notifRemindersOptIn
+            prefs[Keys.NOTIF_STUDY_SCHEDULES_OPT_IN] = payload.notifStudySchedulesOptIn
+            prefs[Keys.NOTIF_TASK_DEADLINES_OPT_IN] = payload.notifTaskDeadlinesOptIn
+            prefs[Keys.NOTIF_RESEARCH_UPDATES_OPT_IN] = payload.notifResearchUpdatesOptIn
+            prefs[Keys.NOTIF_CUSTOM_AI_OPT_IN] = payload.notifCustomAiOptIn
+            prefs[Keys.AI_UPDATE_NOTIFICATIONS_ENABLED] = payload.notifMasterOptIn && payload.notifCustomAiOptIn
+            prefs[Keys.NOTIF_QUIET_HOURS_ENABLED] = payload.notifQuietHoursEnabled
+            prefs[Keys.NOTIF_QUIET_START_HOUR] = payload.notifQuietStartHour.coerceIn(0, 23)
+            prefs[Keys.NOTIF_QUIET_START_MINUTE] = payload.notifQuietStartMinute.coerceIn(0, 59)
+            prefs[Keys.NOTIF_QUIET_END_HOUR] = payload.notifQuietEndHour.coerceIn(0, 23)
+            prefs[Keys.NOTIF_QUIET_END_MINUTE] = payload.notifQuietEndMinute.coerceIn(0, 59)
+            prefs[Keys.NOTIF_QUIET_BEHAVIOR] = validQuietBehavior.name
+            prefs[Keys.ACCESSIBILITY_TEXT_SCALE] = payload.textScaleFactor.coerceIn(0.85f, 1.50f)
+            prefs[Keys.ACCESSIBILITY_HIGH_CONTRAST] = payload.highContrastEnabled
+            prefs[Keys.ACCESSIBILITY_REDUCED_MOTION] = payload.reducedMotionEnabled
         }
     }
 

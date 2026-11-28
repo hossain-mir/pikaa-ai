@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pikaa.ai.data.ai.UniversalAiApiException
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
 import com.pikaa.ai.data.repository.WorkspaceRepository
@@ -14,8 +15,11 @@ import com.pikaa.ai.domain.model.WorkspaceFolder
 import com.pikaa.ai.domain.model.WorkspaceItem
 import com.pikaa.ai.domain.model.WorkspaceItemType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -491,6 +495,7 @@ class WorkspaceViewModel(
             )
 
             val streamBuffer = StringBuilder()
+            val thisJob = currentCoroutineContext()[Job]
             try {
                 workspaceRepository.streamAiWorkspaceRevision(
                     itemType = draft.itemType,
@@ -501,6 +506,7 @@ class WorkspaceViewModel(
                     languageOrTag = draft.languageOrTag
                 )
                     .timeout(AI_STREAM_TIMEOUT_MS.milliseconds)
+                    .coalesceChunks(minEmitIntervalMs = 45L)
                     .collect { chunk ->
                         streamBuffer.append(chunk)
                         editorDraft.value = editorDraft.value.copy(
@@ -561,9 +567,40 @@ class WorkspaceViewModel(
                     errorMessage = friendly
                 )
             } finally {
-                aiGenerationJob = null
+                if (aiGenerationJob == thisJob) {
+                    aiGenerationJob = null
+                    if (aiAssistState.value.isGenerating) {
+                        aiAssistState.value = aiAssistState.value.copy(isGenerating = false)
+                    }
+                }
             }
         }
+    }
+
+    override fun onCleared() {
+        val draft = editorDraft.value
+        val activeId = draft.activeItemId
+        if (activeId != null && draft.autosaveStatus == AutosaveStatus.TYPING) {
+            val domainItem = WorkspaceItem(
+                id = activeId,
+                folderId = draft.folderId,
+                title = draft.title.ifBlank { draft.itemType.defaultTitlePrefix },
+                content = draft.content,
+                itemType = draft.itemType,
+                languageOrTag = draft.languageOrTag,
+                isPinned = draft.isPinned,
+                isFavorite = draft.isFavorite,
+                revisionCount = draft.revisionCount,
+                createdAt = draft.createdAt,
+                updatedAt = System.currentTimeMillis()
+            )
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    workspaceRepository.saveWorkspaceItem(item = domainItem, incrementRevision = false)
+                }
+            }
+        }
+        super.onCleared()
     }
 
     // --- Export Formatting ---
@@ -586,7 +623,7 @@ class WorkspaceViewModel(
             .lowercase()
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
-            .ifEmpty { "pikaa_workspace_item" }
+            .ifEmpty { "novexa_workspace_item" }
         val ext = if (asMarkdown) "md" else "txt"
         return "$safeFileName.$ext" to workspaceRepository.buildExportContent(item, asMarkdown)
     }

@@ -152,46 +152,56 @@ fun HandsFreeVoiceConversationOverlay(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
-    val infiniteTransition = rememberInfiniteTransition(label = "voice_orb_transition")
+    val reducedMotion = com.pikaa.ai.ui.components.LocalAccessibilityConfig.current.effectiveReducedMotion
     var showVoicePickerDialog by remember { mutableStateOf(false) }
 
-    val breathingScale by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = when (phase) {
-                    VoiceAssistantPhase.SPEAKING -> 680
-                    VoiceAssistantPhase.THINKING -> 920
-                    VoiceAssistantPhase.LISTENING -> 820
-                    else -> 1600
-                },
-                easing = FastOutSlowInEasing
+    val breathingScale: Float
+    val rotationAngle: Float
+    val wavePhase: Float
+    if (reducedMotion) {
+        breathingScale = 1f
+        rotationAngle = 0f
+        wavePhase = 0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "voice_orb_transition")
+        breathingScale = infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = when (phase) {
+                        VoiceAssistantPhase.SPEAKING -> 680
+                        VoiceAssistantPhase.THINKING -> 920
+                        VoiceAssistantPhase.LISTENING -> 820
+                        else -> 1600
+                    },
+                    easing = FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_breathing"
-    )
+            label = "orb_breathing"
+        ).value
 
-    val rotationAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb_rotation"
-    )
+        rotationAngle = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb_rotation"
+        ).value
 
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "waveform_phase"
-    )
+        wavePhase = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.283f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "waveform_phase"
+        ).value
+    }
 
     val activeVoiceSummary = remember(
         selectedSystemVoiceName,
@@ -1040,9 +1050,10 @@ fun AttachedImagePreviewBar(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
-    val decodedBitmap = remember(imageBase64) {
-        ImageVisionProcessor.base64ToBitmap(imageBase64)
-    }
+    val decodedImageBitmap by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+        imageBase64 = imageBase64,
+        maxDimension = 256
+    )
 
     LiquidGlassCard(
         shape = RoundedCornerShape(22.dp),
@@ -1065,9 +1076,10 @@ fun AttachedImagePreviewBar(
                         .border(BorderStroke(1.dp, glass.accentCyan.copy(alpha = 0.5f)), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (decodedBitmap != null) {
+                    val previewImg = decodedImageBitmap
+                    if (previewImg != null) {
                         Image(
-                            bitmap = decodedBitmap.asImageBitmap(),
+                            bitmap = previewImg,
                             contentDescription = stringResource(R.string.cd_attached_image),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -1100,7 +1112,7 @@ fun AttachedImagePreviewBar(
                 IconButton(
                     onClick = onRemove,
                     modifier = Modifier
-                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("chat_remove_attached_image_button")
                 ) {
                     Icon(
@@ -1200,13 +1212,14 @@ fun Base64MessageImageCard(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
-    val bitmap = remember(imageBase64) {
-        ImageVisionProcessor.base64ToBitmap(imageBase64)
-    }
+    val imageBitmap by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+        imageBase64 = imageBase64,
+        maxDimension = 960
+    )
     var showFullscreen by remember { mutableStateOf(false) }
 
-    if (bitmap != null) {
-        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+    val resolvedBitmap = imageBitmap
+    if (resolvedBitmap != null) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -1218,7 +1231,7 @@ fun Base64MessageImageCard(
                 .testTag("message_attached_image")
         ) {
             Image(
-                bitmap = imageBitmap,
+                bitmap = resolvedBitmap,
                 contentDescription = stringResource(R.string.cd_attached_image),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth()

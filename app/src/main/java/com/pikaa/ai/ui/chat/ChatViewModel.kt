@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pikaa.ai.data.ai.FollowUpAndResearchService
 import com.pikaa.ai.data.ai.UniversalAiApiException
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.assistant.AndroidAssistantExecutor
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
@@ -46,7 +47,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +61,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -100,7 +105,9 @@ data class ChatUiState(
 
 private data class ActiveStream(
     val messageId: String,
-    val accumulatedText: String
+    val conversationId: String,
+    val accumulatedText: String,
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
 private data class ErrorBannerState(
@@ -149,11 +156,13 @@ class ChatViewModel(
     private val composerText = MutableStateFlow(initialDraft?.takeIf { it.isNotBlank() }.orEmpty())
     private val attachmentState = MutableStateFlow(AttachmentState())
     private val activeStream = MutableStateFlow<ActiveStream?>(null)
+    private val isRequestActive = MutableStateFlow(false)
+    private val recentCompletedOverlays = MutableStateFlow<Map<String, ChatMessage>>(emptyMap())
     private val errorBanner = MutableStateFlow(ErrorBannerState())
     private val phase6Extras = MutableStateFlow(
         Phase6ExtrasState(
             deepResearchEnabled = initialDeepResearch,
-            webSearchEnabled = initialDeepResearch
+            webSearchEnabled = false
         )
     )
     private val starterPrompts = chatRepository.getSuggestedPrompts()
@@ -161,7 +170,10 @@ class ChatViewModel(
     private val providerDisplayName = chatRepository.activeProviderDisplayName
 
     private var generationJob: Job? = null
+    private var activeTargetMessageId: String? = null
+    private var activeTargetConversationId: String? = null
     private var hasAutoTriggered = false
+    private val cleanedStaleConversations = mutableSetOf<String>()
 
     private val conversationFlow = activeConversationId.flatMapLatest { id ->
         if (id == null) flowOf(null) else chatRepository.observeConversation(id)
@@ -177,18 +189,30 @@ class ChatViewModel(
         initialValue = networkMonitor.isCurrentlyOnline()
     )
 
+    private val streamOverlayFlow = combine(
+        activeStream,
+        isRequestActive,
+        recentCompletedOverlays
+    ) { stream, requestActive, completedOverlays ->
+        Triple(stream, requestActive, completedOverlays)
+    }
+
     private val coreFeedFlow = combine(
         conversationFlow,
         messagesFlow,
         composerText,
-        activeStream,
+        streamOverlayFlow,
         attachmentState
-    ) { conversation, persistedMessages, input, stream, attachment ->
-        val mergedMessages = if (stream == null) {
-            persistedMessages
-        } else {
-            persistedMessages.map { msg ->
-                if (msg.id == stream.messageId) {
+    ) { conversation, persistedMessages, input, (stream, requestActive, completedOverlays), attachment ->
+        val activeConvId = activeConversationId.value
+        val seenIds = HashSet<String>(persistedMessages.size + 2)
+        val mergedList = ArrayList<ChatMessage>(persistedMessages.size + 2)
+
+        for (msg in persistedMessages) {
+            seenIds.add(msg.id)
+            val overlay = completedOverlays[msg.id]
+            val resolved = when {
+                stream != null && msg.id == stream.messageId -> {
                     val liveStatus = if (stream.accumulatedText.isNotEmpty()) {
                         MessageStatus.STREAMING
                     } else {
@@ -198,16 +222,55 @@ class ChatViewModel(
                         content = stream.accumulatedText,
                         status = liveStatus
                     )
-                } else {
-                    msg
                 }
+                overlay != null && (
+                    msg.status == MessageStatus.GENERATING ||
+                        msg.status == MessageStatus.STREAMING ||
+                        msg.content.isBlank()
+                    ) -> overlay
+                else -> msg
             }
+            mergedList.add(resolved)
         }
+
+        // If Room hasn't emitted the placeholder row yet, render the active stream immediately
+        // so the assistant bubble never flickers or disappears.
+        if (stream != null && stream.messageId !in seenIds &&
+            (activeConvId == null || stream.conversationId == activeConvId)
+        ) {
+            seenIds.add(stream.messageId)
+            mergedList.add(
+                ChatMessage(
+                    id = stream.messageId,
+                    conversationId = stream.conversationId,
+                    role = MessageRole.ASSISTANT,
+                    content = stream.accumulatedText,
+                    timestamp = stream.createdAtMs,
+                    status = if (stream.accumulatedText.isNotEmpty()) {
+                        MessageStatus.STREAMING
+                    } else {
+                        MessageStatus.GENERATING
+                    }
+                )
+            )
+        }
+
+        // Preserve recently finished messages until Room's async Flow emits the committed row.
+        completedOverlays.values
+            .filter { overlay ->
+                overlay.id !in seenIds &&
+                    (activeConvId == null || overlay.conversationId == activeConvId)
+            }
+            .sortedBy { it.timestamp }
+            .forEach { overlay ->
+                mergedList.add(overlay)
+            }
+
         CoreFeedState(
             conversation = conversation,
-            messages = mergedMessages,
+            messages = mergedList,
             input = input,
-            isGenerating = stream != null,
+            isGenerating = requestActive || stream != null,
             attachedImageBase64 = attachment.imageBase64,
             isExtractingOcr = attachment.isExtractingOcr
         )
@@ -264,7 +327,7 @@ class ChatViewModel(
             composerText = core.input,
             attachedImageBase64 = core.attachedImageBase64,
             isExtractingOcr = core.isExtractingOcr,
-            isGenerating = core.isGenerating,
+            isGenerating = core.isGenerating || extras.isDeepResearching || extras.isSearchingWeb,
             isOffline = !isOnline,
             networkErrorBanner = banner.message,
             retryableMessageId = latestErrorId,
@@ -301,18 +364,46 @@ class ChatViewModel(
     init {
         viewModelScope.launch {
             messagesFlow.collect { messages ->
-                if (activeStream.value == null && generationJob == null) {
-                    messages
-                        .filter { it.status == MessageStatus.GENERATING || it.status == MessageStatus.STREAMING }
-                        .forEach { stale ->
-                            chatRepository.updateMessageState(
-                                messageId = stale.id,
-                                content = stale.content.ifBlank {
-                                    "Generation was interrupted. Tap Regenerate to try again."
-                                },
-                                status = MessageStatus.STOPPED
-                            )
+                // Prune any completed overlay once Room has asynchronously emitted the committed row.
+                val currentOverlays = recentCompletedOverlays.value
+                if (currentOverlays.isNotEmpty()) {
+                    val committedIds = messages
+                        .filter { msg ->
+                            val overlay = currentOverlays[msg.id] ?: return@filter false
+                            msg.status == overlay.status &&
+                                (msg.content.isNotBlank() || overlay.content.isBlank())
                         }
+                        .map { it.id }
+                    if (committedIds.isNotEmpty()) {
+                        recentCompletedOverlays.value = currentOverlays - committedIds.toSet()
+                    }
+                }
+
+                // Clean up orphaned GENERATING/STREAMING rows ONLY ONCE on first load of a
+                // conversation (e.g. after an app crash), never while or after generating here.
+                val convIdForCleanup = activeConversationId.value
+                if (convIdForCleanup != null &&
+                    convIdForCleanup !in cleanedStaleConversations &&
+                    messages.isNotEmpty()
+                ) {
+                    cleanedStaleConversations.add(convIdForCleanup)
+                    if (activeStream.value == null && !isRequestActive.value && generationJob == null) {
+                        val protectedIds = recentCompletedOverlays.value.keys
+                        messages
+                            .filter {
+                                (it.status == MessageStatus.GENERATING || it.status == MessageStatus.STREAMING) &&
+                                    it.id !in protectedIds
+                            }
+                            .forEach { stale ->
+                                chatRepository.updateMessageState(
+                                    messageId = stale.id,
+                                    content = stale.content.ifBlank {
+                                        "Generation was interrupted. Tap Regenerate to try again."
+                                    },
+                                    status = MessageStatus.STOPPED
+                                )
+                            }
+                    }
                 }
 
                 if (autoTriggerResponse && !initialConversationId.isNullOrBlank() && !hasAutoTriggered && messages.isNotEmpty()) {
@@ -333,8 +424,30 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             val defaultWeb = preferencesRepository.preferencesFlow.first().webSearchDefaultEnabled
-            if (defaultWeb) {
+            if (defaultWeb && !phase6Extras.value.deepResearchEnabled) {
                 phase6Extras.value = phase6Extras.value.copy(webSearchEnabled = true)
+            }
+        }
+        viewModelScope.launch {
+            var wasOffline = !networkMonitor.isCurrentlyOnline()
+            isOnlineState.collect { isOnline ->
+                if (wasOffline && isOnline) {
+                    val currentBanner = errorBanner.value
+                    val msg = currentBanner.message.orEmpty()
+                    val isOfflineBanner = msg.contains("offline", ignoreCase = true) ||
+                        msg.contains("internet", ignoreCase = true) ||
+                        msg.contains("network", ignoreCase = true)
+                    if (isOfflineBanner) {
+                        if (currentBanner.retryableMessageId != null) {
+                            errorBanner.value = currentBanner.copy(
+                                message = "Connection restored. Tap Retry to resend your last message."
+                            )
+                        } else {
+                            errorBanner.value = ErrorBannerState()
+                        }
+                    }
+                }
+                wasOffline = !isOnline
             }
         }
     }
@@ -487,13 +600,16 @@ class ChatViewModel(
         onResponseCompleted: ((String) -> Unit)? = null
     ) {
         val clean = question.trim()
-        if (clean.isEmpty() || activeStream.value != null) return
+        if (clean.isEmpty() || isBusyGenerating()) return
         submitPromptInternal(
             text = clean,
             attachedImageBase64 = null,
             onResponseCompleted = onResponseCompleted
         )
     }
+
+    private fun isBusyGenerating(): Boolean =
+        isRequestActive.value || activeStream.value != null || phase6Extras.value.isDeepResearching || phase6Extras.value.isSearchingWeb
 
     fun dismissAssistantAction() {
         phase6Extras.value = phase6Extras.value.copy(lastAssistantAction = null)
@@ -550,7 +666,7 @@ class ChatViewModel(
     ) {
         val text = composerText.value.trim()
         val attachedImage = attachmentState.value.imageBase64
-        if ((text.isEmpty() && attachedImage.isNullOrBlank()) || activeStream.value != null) return
+        if ((text.isEmpty() && attachedImage.isNullOrBlank()) || isBusyGenerating()) return
 
         // 1. Check inline Personal Memory save intent ("Remember that ..." / "Remember: ...")
         val lower = text.lowercase(Locale.ROOT)
@@ -663,7 +779,7 @@ class ChatViewModel(
     fun sendMessage(onResponseCompleted: ((String) -> Unit)? = null) {
         val text = composerText.value.trim()
         val attachedImage = attachmentState.value.imageBase64
-        if ((text.isEmpty() && attachedImage.isNullOrBlank()) || activeStream.value != null) return
+        if ((text.isEmpty() && attachedImage.isNullOrBlank()) || isBusyGenerating()) return
 
         val finalPrompt = text.ifEmpty {
             "Analyze this image in detail and explain what it shows."
@@ -682,7 +798,7 @@ class ChatViewModel(
         onResponseCompleted: ((String) -> Unit)? = null
     ) {
         val clean = spokenText.trim()
-        if (clean.isEmpty() || activeStream.value != null) return
+        if (clean.isEmpty() || isBusyGenerating()) return
         val attachedImage = attachmentState.value.imageBase64
         attachmentState.value = AttachmentState()
         submitPromptInternal(
@@ -694,7 +810,7 @@ class ChatViewModel(
 
     fun sendStarterPrompt(prompt: String) {
         val text = prompt.trim()
-        if (text.isEmpty() || activeStream.value != null) return
+        if (text.isEmpty() || isBusyGenerating()) return
         submitPromptInternal(text = text, attachedImageBase64 = null)
     }
 
@@ -703,7 +819,7 @@ class ChatViewModel(
         editAttachedImage: Boolean = false
     ) {
         val cleanPrompt = prompt.trim()
-        if (cleanPrompt.isEmpty() || activeStream.value != null) return
+        if (cleanPrompt.isEmpty() || isBusyGenerating()) return
 
         val sourceImage = if (editAttachedImage) attachmentState.value.imageBase64 else null
         if (editAttachedImage) {
@@ -712,7 +828,9 @@ class ChatViewModel(
         errorBanner.value = ErrorBannerState()
 
         generationJob?.cancel()
+        isRequestActive.value = true
         generationJob = viewModelScope.launch {
+            val thisJob = currentCoroutineContext()[Job]
             val convId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
                 activeConversationId.value = created.id
@@ -732,24 +850,34 @@ class ChatViewModel(
 
             val placeholder = chatRepository.createAssistantPlaceholder(convId)
             val targetMessageId = placeholder.id
+            activeTargetMessageId = targetMessageId
+            activeTargetConversationId = convId
 
             if (!networkMonitor.isCurrentlyOnline()) {
                 val offlineMsg = "You're offline. Reconnect to the internet and tap Retry."
+                recordOverlay(targetMessageId, convId, offlineMsg, MessageStatus.ERROR)
                 chatRepository.updateMessageState(
                     messageId = targetMessageId,
                     content = offlineMsg,
-                    status = MessageStatus.ERROR
+                    status = MessageStatus.ERROR,
+                    conversationId = convId
                 )
                 errorBanner.value = ErrorBannerState(
                     message = offlineMsg,
                     retryableMessageId = targetMessageId
                 )
-                generationJob = null
+                if (generationJob == thisJob) {
+                    isRequestActive.value = false
+                    generationJob = null
+                    activeTargetMessageId = null
+                    activeTargetConversationId = null
+                }
                 return@launch
             }
 
             activeStream.value = ActiveStream(
                 messageId = targetMessageId,
+                conversationId = convId,
                 accumulatedText = if (sourceImage != null) {
                     "Enhancing prompt & editing your image…"
                 } else {
@@ -773,6 +901,13 @@ class ChatViewModel(
                             }
                             append("\n\nTap the image to preview fullscreen, **Save to Gallery**, or **Share**.")
                         }
+                        recordOverlay(
+                            messageId = targetMessageId,
+                            conversationId = convId,
+                            content = richCaption,
+                            status = MessageStatus.SENT,
+                            attachedImageBase64 = generated.imageBase64
+                        )
                         chatRepository.updateMessageStateWithImage(
                             messageId = targetMessageId,
                             content = richCaption,
@@ -785,10 +920,12 @@ class ChatViewModel(
                         Log.e(TAG, "Image generation failed", err)
                         val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
                             ?: "Image generation failed. Check your connection or try another prompt."
+                        recordOverlay(targetMessageId, convId, detail, MessageStatus.ERROR)
                         chatRepository.updateMessageState(
                             messageId = targetMessageId,
                             content = detail,
-                            status = MessageStatus.ERROR
+                            status = MessageStatus.ERROR,
+                            conversationId = convId
                         )
                         errorBanner.value = ErrorBannerState(
                             message = detail,
@@ -797,12 +934,27 @@ class ChatViewModel(
                     }
                 )
             } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    val stoppedText = "Image generation stopped by user."
+                    recordOverlay(targetMessageId, convId, stoppedText, MessageStatus.STOPPED)
+                    chatRepository.updateMessageState(
+                        messageId = targetMessageId,
+                        content = stoppedText,
+                        status = MessageStatus.STOPPED,
+                        conversationId = convId
+                    )
+                }
                 throw e
             } finally {
                 if (activeStream.value?.messageId == targetMessageId) {
                     activeStream.value = null
                 }
-                generationJob = null
+                if (generationJob == thisJob) {
+                    isRequestActive.value = false
+                    generationJob = null
+                    activeTargetMessageId = null
+                    activeTargetConversationId = null
+                }
             }
         }
     }
@@ -812,33 +964,47 @@ class ChatViewModel(
         attachedImageBase64: String?,
         onResponseCompleted: ((String) -> Unit)? = null
     ) {
+        // Lock request state synchronously to prevent rapid double-taps from inserting duplicate user messages.
+        isRequestActive.value = true
         errorBanner.value = ErrorBannerState()
         val priorHistory = uiState.value.messages
         viewModelScope.launch {
-            val convId = activeConversationId.value ?: run {
-                val created = chatRepository.createConversation()
-                activeConversationId.value = created.id
-                created.id
+            try {
+                val convId = activeConversationId.value ?: run {
+                    val created = chatRepository.createConversation()
+                    activeConversationId.value = created.id
+                    created.id
+                }
+                chatRepository.addUserMessage(
+                    conversationId = convId,
+                    content = text,
+                    attachedImageBase64 = attachedImageBase64
+                )
+                launchStreamingResponse(
+                    conversationId = convId,
+                    prompt = text,
+                    attachedImageBase64 = attachedImageBase64,
+                    contextHistory = priorHistory,
+                    existingAssistantMessageId = null,
+                    onResponseCompleted = onResponseCompleted
+                )
+            } catch (e: CancellationException) {
+                isRequestActive.value = false
+                throw e
+            } catch (e: Exception) {
+                isRequestActive.value = false
+                Log.e(TAG, "Failed to submit user message", e)
+                errorBanner.value = ErrorBannerState(
+                    message = e.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "Could not send message. Please try again."
+                )
             }
-            chatRepository.addUserMessage(
-                conversationId = convId,
-                content = text,
-                attachedImageBase64 = attachedImageBase64
-            )
-            launchStreamingResponse(
-                conversationId = convId,
-                prompt = text,
-                attachedImageBase64 = attachedImageBase64,
-                contextHistory = priorHistory,
-                existingAssistantMessageId = null,
-                onResponseCompleted = onResponseCompleted
-            )
         }
     }
 
     fun editUserMessage(userMessageId: String, updatedText: String) {
         val sanitized = updatedText.trim()
-        if (sanitized.isEmpty() || activeStream.value != null) return
+        if (sanitized.isEmpty() || isBusyGenerating()) return
         val convId = activeConversationId.value ?: return
         val currentMessages = uiState.value.messages
         val targetIndex = currentMessages.indexOfFirst {
@@ -868,22 +1034,63 @@ class ChatViewModel(
     }
 
     fun stopGeneration() {
-        val current = activeStream.value ?: return
-        generationJob?.cancel()
-        generationJob = null
+        val currentStream = activeStream.value
+        val targetId = currentStream?.messageId ?: activeTargetMessageId
+        val targetConvId = currentStream?.conversationId ?: activeTargetConversationId ?: activeConversationId.value
+        val activeJob = generationJob
+
+        if (activeJob == null &&
+            !isRequestActive.value &&
+            currentStream == null &&
+            !phase6Extras.value.isDeepResearching &&
+            !phase6Extras.value.isSearchingWeb
+        ) {
+            return
+        }
+
+        // Immediately clear all loading flags so the UI unlocks and the user can send again right away.
+        isRequestActive.value = false
         activeStream.value = null
-        val partialText = current.accumulatedText.trim()
-        viewModelScope.launch {
-            chatRepository.updateMessageState(
-                messageId = current.messageId,
-                content = partialText.ifEmpty { "Generation stopped by user." },
+        generationJob = null
+        activeTargetMessageId = null
+        activeTargetConversationId = null
+
+        if (targetId != null) {
+            markDeepResearchStoppedOrFailed(targetId, "Research stopped by user")
+        }
+        phase6Extras.value = phase6Extras.value.copy(
+            isSearchingWeb = false,
+            isDeepResearching = false,
+            deepResearchEnabled = if (phase6Extras.value.isDeepResearching) false else phase6Extras.value.deepResearchEnabled
+        )
+
+        val partialText = currentStream?.accumulatedText?.trim().orEmpty()
+        val finalStoppedText = partialText.ifEmpty { "Generation stopped by user." }
+        if (targetId != null && targetConvId != null) {
+            recordOverlay(
+                messageId = targetId,
+                conversationId = targetConvId,
+                content = finalStoppedText,
                 status = MessageStatus.STOPPED
             )
+        }
+
+        activeJob?.cancel()
+
+        if (targetId != null) {
+            viewModelScope.launch {
+                chatRepository.updateMessageState(
+                    messageId = targetId,
+                    content = finalStoppedText,
+                    status = MessageStatus.STOPPED,
+                    conversationId = targetConvId
+                )
+            }
         }
     }
 
     fun regenerateResponse(assistantMessageId: String) {
-        if (activeStream.value != null) return
+        if (isBusyGenerating()) return
         val convId = activeConversationId.value ?: return
         val messages = uiState.value.messages
         val targetIndex = messages.indexOfFirst { it.id == assistantMessageId }
@@ -923,15 +1130,15 @@ class ChatViewModel(
 
     fun buildConversationTranscript(asMarkdown: Boolean): String {
         val state = uiState.value
-        val title = state.conversation?.title ?: "Pikaa AI Conversation"
+        val title = state.conversation?.title ?: "Novexa Conversation"
         val dateLabel = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
         return buildString {
             if (asMarkdown) {
                 appendLine("# $title")
-                appendLine("_Exported from Pikaa AI · ${dateLabel}_")
+                appendLine("_Exported from Novexa · ${dateLabel}_")
                 appendLine()
                 state.messages.forEach { msg ->
-                    val speaker = if (msg.role == MessageRole.USER) "You" else "Pikaa AI"
+                    val speaker = if (msg.role == MessageRole.USER) "You" else "Novexa"
                     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.timestamp))
                     appendLine("### $speaker ($time)")
                     if (!msg.attachedImageBase64.isNullOrBlank()) {
@@ -944,11 +1151,11 @@ class ChatViewModel(
                 }
             } else {
                 appendLine(title.uppercase())
-                appendLine("Exported from Pikaa AI · $dateLabel")
+                appendLine("Exported from Novexa · $dateLabel")
                 appendLine("========================================")
                 appendLine()
                 state.messages.forEach { msg ->
-                    val speaker = if (msg.role == MessageRole.USER) "YOU" else "PIKAA AI"
+                    val speaker = if (msg.role == MessageRole.USER) "YOU" else "NOVEXA"
                     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.timestamp))
                     appendLine("[$time] $speaker:")
                     if (!msg.attachedImageBase64.isNullOrBlank()) {
@@ -961,6 +1168,26 @@ class ChatViewModel(
         }.trim()
     }
 
+    private fun recordOverlay(
+        messageId: String,
+        conversationId: String,
+        content: String,
+        status: MessageStatus,
+        attachedImageBase64: String? = null
+    ) {
+        recentCompletedOverlays.value = recentCompletedOverlays.value + (
+            messageId to ChatMessage(
+                id = messageId,
+                conversationId = conversationId,
+                role = MessageRole.ASSISTANT,
+                content = content,
+                timestamp = System.currentTimeMillis(),
+                status = status,
+                attachedImageBase64 = attachedImageBase64
+            )
+        )
+    }
+
     private fun launchStreamingResponse(
         conversationId: String,
         prompt: String,
@@ -970,38 +1197,61 @@ class ChatViewModel(
         onResponseCompleted: ((String) -> Unit)? = null
     ) {
         generationJob?.cancel()
+        isRequestActive.value = true
         generationJob = viewModelScope.launch {
-            val targetMessageId = if (existingAssistantMessageId != null) {
-                chatRepository.updateMessageState(
-                    messageId = existingAssistantMessageId,
-                    content = "",
-                    status = MessageStatus.GENERATING
-                )
-                existingAssistantMessageId
-            } else {
-                chatRepository.createAssistantPlaceholder(conversationId).id
-            }
-
-            if (!networkMonitor.isCurrentlyOnline()) {
-                val offlineMsg = "You're offline. Reconnect to the internet and tap Retry."
-                chatRepository.updateMessageState(
-                    messageId = targetMessageId,
-                    content = offlineMsg,
-                    status = MessageStatus.ERROR
-                )
-                errorBanner.value = ErrorBannerState(
-                    message = offlineMsg,
-                    retryableMessageId = targetMessageId
-                )
-                generationJob = null
-                return@launch
-            }
-
-            activeStream.value = ActiveStream(messageId = targetMessageId, accumulatedText = "")
+            val thisJob = currentCoroutineContext()[Job]
+            var targetMessageId = existingAssistantMessageId
+            val shouldRunDeepResearch = phase6Extras.value.deepResearchEnabled && attachedImageBase64.isNullOrBlank()
+            val shouldRunWebSearch = !shouldRunDeepResearch &&
+                phase6Extras.value.webSearchEnabled &&
+                attachedImageBase64.isNullOrBlank()
             val buffer = StringBuilder()
 
             try {
+                val resolvedMessageId = if (existingAssistantMessageId != null) {
+                    recentCompletedOverlays.value = recentCompletedOverlays.value - existingAssistantMessageId
+                    chatRepository.updateMessageState(
+                        messageId = existingAssistantMessageId,
+                        content = "",
+                        status = MessageStatus.GENERATING,
+                        conversationId = conversationId
+                    )
+                    existingAssistantMessageId
+                } else {
+                    chatRepository.createAssistantPlaceholder(conversationId).id
+                }
+                targetMessageId = resolvedMessageId
+                activeTargetMessageId = resolvedMessageId
+                activeTargetConversationId = conversationId
+
+                if (!networkMonitor.isCurrentlyOnline()) {
+                    val offlineMsg = "You're offline. Reconnect to the internet and tap Retry."
+                    if (shouldRunDeepResearch) {
+                        markDeepResearchStoppedOrFailed(resolvedMessageId, "Offline — reconnect to run research")
+                    }
+                    recordOverlay(resolvedMessageId, conversationId, offlineMsg, MessageStatus.ERROR)
+                    chatRepository.updateMessageState(
+                        messageId = resolvedMessageId,
+                        content = offlineMsg,
+                        status = MessageStatus.ERROR,
+                        conversationId = conversationId
+                    )
+                    errorBanner.value = ErrorBannerState(
+                        message = offlineMsg,
+                        retryableMessageId = resolvedMessageId
+                    )
+                    return@launch
+                }
+
+                activeStream.value = ActiveStream(
+                    messageId = resolvedMessageId,
+                    conversationId = conversationId,
+                    accumulatedText = ""
+                )
+
                 val prefs = preferencesRepository.preferencesFlow.first()
+                currentCoroutineContext().ensureActive()
+
                 val retrievedMemory = productivityAndMemoryRepository.retrieveContextualMemoriesForPrompt(
                     prompt = prompt,
                     currentConversationId = conversationId,
@@ -1010,9 +1260,9 @@ class ChatViewModel(
                 if (retrievedMemory.totalRecalledCount > 0) {
                     phase6Extras.value = phase6Extras.value.copy(
                         recalledMemoryCountByMessage = phase6Extras.value.recalledMemoryCountByMessage +
-                            (targetMessageId to retrievedMemory.totalRecalledCount),
+                            (resolvedMessageId to retrievedMemory.totalRecalledCount),
                         recalledMemoryByMessage = phase6Extras.value.recalledMemoryByMessage +
-                            (targetMessageId to retrievedMemory)
+                            (resolvedMessageId to retrievedMemory)
                     )
                 }
                 if (prefs.memoryEnabled && existingAssistantMessageId == null) {
@@ -1039,14 +1289,9 @@ class ChatViewModel(
                     retrievedMemory.systemPromptAddendum.trim()
                 ).filter { it.isNotEmpty() }.joinToString("\n\n")
 
-                val shouldRunDeepResearch = phase6Extras.value.deepResearchEnabled && attachedImageBase64.isNullOrBlank()
-                val shouldRunWebSearch = !shouldRunDeepResearch &&
-                    phase6Extras.value.webSearchEnabled &&
-                    attachedImageBase64.isNullOrBlank()
-
                 val effectivePrompt = when {
                     shouldRunDeepResearch -> runDeepResearchPreparation(
-                        messageId = targetMessageId,
+                        messageId = resolvedMessageId,
                         query = prompt,
                         language = prefs.language
                     )
@@ -1054,13 +1299,14 @@ class ChatViewModel(
                         phase6Extras.value = phase6Extras.value.copy(isSearchingWeb = true)
                         val searchResp = webSearchService.search(prompt, maxResults = 5).getOrNull()
                         phase6Extras.value = phase6Extras.value.copy(isSearchingWeb = false)
+                        currentCoroutineContext().ensureActive()
                         val results = searchResp?.results.orEmpty()
                         if (results.isNotEmpty()) {
                             phase6Extras.value = phase6Extras.value.copy(
-                                messageSources = phase6Extras.value.messageSources + (targetMessageId to results)
+                                messageSources = phase6Extras.value.messageSources + (resolvedMessageId to results)
                             )
                             buildString {
-                                appendLine("LIVE WEB SEARCH CONTEXT (synthesize accurately and cite relevant sources):")
+                                appendLine("LIVE WEB SEARCH CONTEXT (synthesize accurately and cite ONLY the sources listed below; never fabricate URLs or sources):")
                                 results.forEachIndexed { idx, item ->
                                     appendLine("${idx + 1}. ${item.title} (${item.domain}) — ${item.snippet} [URL: ${item.url}]")
                                 }
@@ -1075,6 +1321,9 @@ class ChatViewModel(
                     else -> prompt
                 }
 
+                currentCoroutineContext().ensureActive()
+                var lastRoomCheckpointMs = System.currentTimeMillis()
+
                 withTimeout(STREAM_TOTAL_TIMEOUT_MS) {
                     chatRepository.streamAssistantResponse(
                         prompt = effectivePrompt,
@@ -1086,12 +1335,26 @@ class ChatViewModel(
                         attachedImageBase64 = attachedImageBase64
                     )
                         .timeout(STREAM_INACTIVITY_TIMEOUT_MS.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
+                            currentCoroutineContext().ensureActive()
                             buffer.append(chunk)
+                            val snapshot = buffer.toString()
                             activeStream.value = ActiveStream(
-                                messageId = targetMessageId,
-                                accumulatedText = buffer.toString()
+                                messageId = resolvedMessageId,
+                                conversationId = conversationId,
+                                accumulatedText = snapshot
                             )
+                            val now = System.currentTimeMillis()
+                            if (now - lastRoomCheckpointMs >= 1_500L && snapshot.isNotBlank()) {
+                                lastRoomCheckpointMs = now
+                                chatRepository.updateMessageState(
+                                    messageId = resolvedMessageId,
+                                    content = snapshot,
+                                    status = MessageStatus.STREAMING,
+                                    conversationId = conversationId
+                                )
+                            }
                         }
                 }
 
@@ -1099,7 +1362,7 @@ class ChatViewModel(
                 if (finalText.isNotEmpty()) {
                     errorBanner.value = ErrorBannerState()
                     if (shouldRunDeepResearch) {
-                        markDeepResearchCompleted(targetMessageId)
+                        markDeepResearchCompleted(resolvedMessageId)
                         analyticsAndCrashLogger?.logEvent(
                             LocalAnalyticsAndCrashLogger.EVENT_DEEP_RESEARCH,
                             LocalAnalyticsAndCrashLogger.CATEGORY_CHAT,
@@ -1112,29 +1375,37 @@ class ChatViewModel(
                         LocalAnalyticsAndCrashLogger.CATEGORY_CHAT,
                         if (attachedImageBase64 != null) "vision" else "text"
                     )
+                    // Commit overlay BEFORE Room async write + clearing activeStream so the answer
+                    // never flickers, disappears, or gets overwritten during Room Flow propagation.
+                    recordOverlay(resolvedMessageId, conversationId, finalText, MessageStatus.SENT)
                     chatRepository.updateMessageState(
-                        messageId = targetMessageId,
+                        messageId = resolvedMessageId,
                         content = finalText,
                         status = MessageStatus.SENT,
                         conversationId = conversationId
                     )
                     onResponseCompleted?.invoke(finalText)
                     launchFollowUpGeneration(
-                        messageId = targetMessageId,
+                        messageId = resolvedMessageId,
                         userPrompt = prompt,
                         assistantReply = finalText,
                         language = prefs.language
                     )
                 } else {
+                    if (shouldRunDeepResearch) {
+                        markDeepResearchStoppedOrFailed(resolvedMessageId, "No report text returned")
+                    }
                     val emptyError = "No response text was returned. Tap Retry to try again."
+                    recordOverlay(resolvedMessageId, conversationId, emptyError, MessageStatus.ERROR)
                     chatRepository.updateMessageState(
-                        messageId = targetMessageId,
+                        messageId = resolvedMessageId,
                         content = emptyError,
-                        status = MessageStatus.ERROR
+                        status = MessageStatus.ERROR,
+                        conversationId = conversationId
                     )
                     errorBanner.value = ErrorBannerState(
                         message = emptyError,
-                        retryableMessageId = targetMessageId
+                        retryableMessageId = resolvedMessageId
                     )
                 }
             } catch (e: TimeoutCancellationException) {
@@ -1143,26 +1414,52 @@ class ChatViewModel(
                     "AI streaming timed out (received ${buffer.length} chars before timeout)",
                     e
                 )
-                val partial = buffer.toString().trim()
-                val message = if (partial.isNotEmpty()) {
-                    "$partial\n\n---\n*Response timed out before completion. Tap Retry to regenerate.*"
-                } else {
-                    "No response received after 60 seconds. Check your internet connection and tap Retry."
+                val msgId = targetMessageId
+                if (msgId != null) {
+                    if (shouldRunDeepResearch) {
+                        markDeepResearchStoppedOrFailed(msgId, "Timed out before completion")
+                    }
+                    val partial = buffer.toString().trim()
+                    val message = if (partial.isNotEmpty()) {
+                        "$partial\n\n---\n*Response timed out before completion. Tap Retry to regenerate.*"
+                    } else {
+                        "No response received before timeout. Check your internet connection and tap Retry."
+                    }
+                    recordOverlay(msgId, conversationId, message, MessageStatus.ERROR)
+                    chatRepository.updateMessageState(
+                        messageId = msgId,
+                        content = message,
+                        status = MessageStatus.ERROR,
+                        conversationId = conversationId
+                    )
+                    errorBanner.value = ErrorBannerState(
+                        message = "Connection timed out. Tap Retry to try again.",
+                        retryableMessageId = msgId
+                    )
                 }
-                chatRepository.updateMessageState(
-                    messageId = targetMessageId,
-                    content = message,
-                    status = MessageStatus.ERROR
-                )
-                errorBanner.value = ErrorBannerState(
-                    message = "Connection timed out. Tap Retry to try again.",
-                    retryableMessageId = targetMessageId
-                )
             } catch (e: CancellationException) {
+                val msgId = targetMessageId
+                if (msgId != null) {
+                    withContext(NonCancellable) {
+                        if (shouldRunDeepResearch) {
+                            markDeepResearchStoppedOrFailed(msgId, "Research stopped by user")
+                        }
+                        val partial = buffer.toString().trim()
+                        val stoppedContent = partial.ifEmpty { "Generation stopped by user." }
+                        recordOverlay(msgId, conversationId, stoppedContent, MessageStatus.STOPPED)
+                        chatRepository.updateMessageState(
+                            messageId = msgId,
+                            content = stoppedContent,
+                            status = MessageStatus.STOPPED,
+                            conversationId = conversationId
+                        )
+                    }
+                }
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI streaming failed", e)
                 analyticsAndCrashLogger?.recordNonFatal("ChatStreaming", e)
+                val msgId = targetMessageId
                 val isNetworkIssue = e is IOException || !networkMonitor.isCurrentlyOnline()
                 val detail = when {
                     !networkMonitor.isCurrentlyOnline() ->
@@ -1174,28 +1471,52 @@ class ChatViewModel(
                             ?: "Network error while streaming response. Check your connection and tap Retry."
                     else ->
                         e.localizedMessage?.takeIf { it.isNotBlank() }
-                            ?: "Unable to reach Pikaa AI right now. Tap Retry to try again."
+                            ?: "Unable to reach Novexa right now. Tap Retry to try again."
                 }
-                chatRepository.updateMessageState(
-                    messageId = targetMessageId,
-                    content = detail,
-                    status = MessageStatus.ERROR
-                )
-                errorBanner.value = ErrorBannerState(
-                    message = detail,
-                    retryableMessageId = targetMessageId
-                )
-            } finally {
-                if (phase6Extras.value.isSearchingWeb || phase6Extras.value.isDeepResearching) {
-                    phase6Extras.value = phase6Extras.value.copy(
-                        isSearchingWeb = false,
-                        isDeepResearching = false
+                if (msgId != null) {
+                    if (shouldRunDeepResearch) {
+                        markDeepResearchStoppedOrFailed(msgId, "Research failed — tap Retry")
+                    }
+                    val partial = buffer.toString().trim()
+                    val persistedContent = if (partial.isNotEmpty()) {
+                        "$partial\n\n---\n*$detail*"
+                    } else {
+                        detail
+                    }
+                    recordOverlay(msgId, conversationId, persistedContent, MessageStatus.ERROR)
+                    chatRepository.updateMessageState(
+                        messageId = msgId,
+                        content = persistedContent,
+                        status = MessageStatus.ERROR,
+                        conversationId = conversationId
+                    )
+                    errorBanner.value = ErrorBannerState(
+                        message = detail,
+                        retryableMessageId = msgId
                     )
                 }
-                if (activeStream.value?.messageId == targetMessageId) {
+            } finally {
+                // Auto-reset Deep Research toggle after a Deep Research run so subsequent normal prompts
+                // never unintentionally trigger Deep Research.
+                val needsExtrasReset = phase6Extras.value.isSearchingWeb ||
+                    phase6Extras.value.isDeepResearching ||
+                    (shouldRunDeepResearch && phase6Extras.value.deepResearchEnabled)
+                if (needsExtrasReset) {
+                    phase6Extras.value = phase6Extras.value.copy(
+                        isSearchingWeb = false,
+                        isDeepResearching = false,
+                        deepResearchEnabled = if (shouldRunDeepResearch) false else phase6Extras.value.deepResearchEnabled
+                    )
+                }
+                if (targetMessageId != null && activeStream.value?.messageId == targetMessageId) {
                     activeStream.value = null
                 }
-                generationJob = null
+                if (generationJob == thisJob) {
+                    isRequestActive.value = false
+                    generationJob = null
+                    activeTargetMessageId = null
+                    activeTargetConversationId = null
+                }
             }
         }
     }
@@ -1212,6 +1533,8 @@ class ChatViewModel(
             )
         }
 
+        currentCoroutineContext().ensureActive()
+
         // Step 1: Decompose query into focused sub-questions
         val step1Start = DeepResearchProgress(
             query = query,
@@ -1226,6 +1549,7 @@ class ChatViewModel(
         updateProgress(step1Start)
 
         val subQuestions = followUpAndResearchService.decomposeResearchQuery(query, language)
+        currentCoroutineContext().ensureActive()
 
         // Step 2: Search across each sub-question and deduplicate live web sources
         updateProgress(
@@ -1240,11 +1564,11 @@ class ChatViewModel(
         )
 
         val gatheredByUrl = LinkedHashMap<String, WebSearchResult>()
-        val perSubQuestionSnippets = mutableListOf<Pair<String, List<WebSearchResult>>>()
 
         subQuestions.forEachIndexed { idx, subQ ->
+            currentCoroutineContext().ensureActive()
             val found = webSearchService.search(subQ, maxResults = 3).getOrNull()?.results.orEmpty()
-            perSubQuestionSnippets.add(subQ to found)
+            currentCoroutineContext().ensureActive()
             found.forEach { item ->
                 if (!gatheredByUrl.containsKey(item.url)) {
                     gatheredByUrl[item.url] = item
@@ -1273,6 +1597,7 @@ class ChatViewModel(
 
         // Also run a direct lookup on the root query if few sources were collected
         if (gatheredByUrl.size < 3) {
+            currentCoroutineContext().ensureActive()
             webSearchService.search(query, maxResults = 4).getOrNull()?.results.orEmpty().forEach { item ->
                 if (!gatheredByUrl.containsKey(item.url)) {
                     gatheredByUrl[item.url] = item
@@ -1280,11 +1605,18 @@ class ChatViewModel(
             }
         }
 
+        currentCoroutineContext().ensureActive()
         val allSources = gatheredByUrl.values.toList().take(8)
         if (allSources.isNotEmpty()) {
             phase6Extras.value = phase6Extras.value.copy(
                 messageSources = phase6Extras.value.messageSources + (messageId to allSources)
             )
+        }
+
+        val step2Detail = if (allSources.isNotEmpty()) {
+            "Collected ${allSources.size} verified web sources"
+        } else {
+            "No live web sources retrieved — answering from general knowledge without fabricated citations"
         }
 
         // Step 3: Transition to Report Synthesis
@@ -1295,7 +1627,7 @@ class ChatViewModel(
                 sourcesFoundCount = allSources.size,
                 steps = listOf(
                     ResearchStep(1, "Plan Research", "Generated ${subQuestions.size} targeted sub-questions", ResearchStepStatus.COMPLETED),
-                    ResearchStep(2, "Gather Web Sources", "Collected ${allSources.size} unique web sources", ResearchStepStatus.COMPLETED),
+                    ResearchStep(2, "Gather Web Sources", step2Detail, ResearchStepStatus.COMPLETED),
                     ResearchStep(3, "Synthesize Report", "Writing structured Deep Research report…", ResearchStepStatus.IN_PROGRESS)
                 ),
                 isComplete = false,
@@ -1313,17 +1645,21 @@ class ChatViewModel(
             }
             appendLine()
             if (allSources.isNotEmpty()) {
-                appendLine("Gathered Web Sources (cite by source name/domain):")
+                appendLine("Verified Web Sources (cite ONLY from this list by source name/domain):")
                 allSources.forEachIndexed { idx, src ->
-                    appendLine("[${idx + 1}] ${src.title} (${src.domain}) — ${src.snippet} [URL: ${src.url}]")
+                    appendLine("[${idx + 1}] ${src.title} (${src.domain}) — ${src.snippet.take(260)} [URL: ${src.url}]")
                 }
                 appendLine()
+                appendLine("STRICT CITATION RULE: Only cite sources explicitly listed in Verified Web Sources above. NEVER invent, guess, or fabricate URLs, domains, papers, or quotes.")
+            } else {
+                appendLine("NO LIVE WEB SOURCES WERE RETRIEVED FOR THIS QUERY.")
+                appendLine("STRICT ANTI-FABRICATION RULE: Clearly state in a brief note that live web search returned no external sources, answer conservatively from general knowledge, and NEVER fabricate URLs, domains, source names, or citations.")
             }
+            appendLine()
             appendLine("Formatting instructions:")
             appendLine("- Start with a clear ## Executive Summary.")
             appendLine("- Organize findings into crisp sections with bullet points.")
             appendLine("- Include a Markdown comparison or summary table when helpful.")
-            appendLine("- If reliable numbers/metrics exist, include one fenced ```chart JSON block (bar, line, or pie) to visualize key figures.")
             appendLine("- Finish with ## Key Takeaways.")
         }
     }
@@ -1333,7 +1669,11 @@ class ChatViewModel(
         val completedSteps = current.steps.map { step ->
             if (step.stepNumber == 3) {
                 step.copy(
-                    detail = "Structured report synthesized with ${current.sourcesFoundCount} sources",
+                    detail = if (current.sourcesFoundCount > 0) {
+                        "Structured report synthesized with ${current.sourcesFoundCount} verified sources"
+                    } else {
+                        "Structured report synthesized without external web sources"
+                    },
                     status = ResearchStepStatus.COMPLETED
                 )
             } else {
@@ -1345,6 +1685,30 @@ class ChatViewModel(
             researchProgressByMessage = phase6Extras.value.researchProgressByMessage + (
                 messageId to current.copy(
                     steps = completedSteps,
+                    isComplete = true,
+                    isExpanded = false
+                )
+            )
+        )
+    }
+
+    private fun markDeepResearchStoppedOrFailed(messageId: String, reason: String) {
+        val current = phase6Extras.value.researchProgressByMessage[messageId] ?: return
+        if (current.isComplete) return
+        val updatedSteps = current.steps.map { step ->
+            when (step.status) {
+                ResearchStepStatus.IN_PROGRESS -> step.copy(
+                    detail = reason,
+                    status = ResearchStepStatus.FAILED
+                )
+                else -> step
+            }
+        }
+        phase6Extras.value = phase6Extras.value.copy(
+            isDeepResearching = false,
+            researchProgressByMessage = phase6Extras.value.researchProgressByMessage + (
+                messageId to current.copy(
+                    steps = updatedSteps,
                     isComplete = true,
                     isExpanded = false
                 )

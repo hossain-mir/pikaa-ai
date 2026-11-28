@@ -64,10 +64,10 @@ class PikaaAuthRepository(
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val httpClient = com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+        connectTimeoutSeconds = 12L,
+        readTimeoutSeconds = 15L
+    ).build()
 
     private val googleWebClientId: String = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
     private val backendBaseUrl: String = BuildConfig.BACKEND_BASE_URL.trim().trimEnd('/')
@@ -508,7 +508,7 @@ class PikaaAuthRepository(
                         user = user,
                         isAuthenticated = true,
                         isLoading = false,
-                        statusMessage = "Signed in with Pikaa Cloud.",
+                        statusMessage = "Signed in with Novexa Cloud.",
                         errorMessage = null
                     )
                 }

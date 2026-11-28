@@ -105,6 +105,7 @@ class FirebaseGeminiAiService : AiProvider {
         customInstructions: String,
         attachedImageBase64: String?
     ): Flow<String> = flow {
+        val budget = if (!attachedImageBase64.isNullOrBlank()) ContextBudget.COMPACT else ContextBudget.DEFAULT
         val primaryModel = getModel(
             modelName = PRIMARY_MODEL_NAME,
             responseStyle = responseStyle,
@@ -112,7 +113,8 @@ class FirebaseGeminiAiService : AiProvider {
             persona = persona,
             customInstructions = customInstructions
         )
-        val normalized = normalizeContextMessages(history, maxMessages = MAX_CONTEXT_MESSAGES)
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalized = normalizeContextMessages(history, budget = budget)
         val decodedBitmap = ImageVisionProcessor.base64ToBitmap(attachedImageBase64)
 
         val requestContents: List<Content> = buildList {
@@ -129,7 +131,7 @@ class FirebaseGeminiAiService : AiProvider {
                     if (decodedBitmap != null) {
                         image(decodedBitmap)
                     }
-                    text(prompt.ifBlank { "Analyze and describe this image in detail." })
+                    text(trimmedPrompt.ifBlank { "Analyze and describe this image in detail." })
                 }
             )
         }
@@ -165,6 +167,13 @@ class FirebaseGeminiAiService : AiProvider {
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            if (emittedAnyText) throw e
+            Log.w(
+                TAG,
+                "$PRIMARY_MODEL_NAME stream failed before first token (${e.message}); trying fast fallback ($FAST_FALLBACK_MODEL_NAME).",
+                e
+            )
         }
 
         // Recovery Path 1: Fast Gemini 3.5 Flash-Lite streaming
@@ -227,6 +236,7 @@ class FirebaseGeminiAiService : AiProvider {
         customInstructions: String = "",
         attachedImageBase64: String? = null
     ): Flow<String> = flow {
+        val budget = if (!attachedImageBase64.isNullOrBlank()) ContextBudget.COMPACT else ContextBudget.DEFAULT
         val targetModel = getModel(
             modelName = modelName,
             responseStyle = responseStyle,
@@ -234,7 +244,8 @@ class FirebaseGeminiAiService : AiProvider {
             persona = persona,
             customInstructions = customInstructions
         )
-        val normalized = normalizeContextMessages(history, maxMessages = MAX_CONTEXT_MESSAGES)
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalized = normalizeContextMessages(history, budget = budget)
         val decodedBitmap = ImageVisionProcessor.base64ToBitmap(attachedImageBase64)
 
         val requestContents: List<Content> = buildList {
@@ -245,7 +256,7 @@ class FirebaseGeminiAiService : AiProvider {
             add(
                 content(role = "user") {
                     if (decodedBitmap != null) image(decodedBitmap)
-                    text(prompt.ifBlank { "Analyze and describe this image in detail." })
+                    text(trimmedPrompt.ifBlank { "Analyze and describe this image in detail." })
                 }
             )
         }
@@ -266,6 +277,9 @@ class FirebaseGeminiAiService : AiProvider {
             if (emittedAnyText) return@flow
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            if (emittedAnyText) throw e
+            Log.w(TAG, "$modelName stream failed before first token (${e.message}); trying unary fallback", e)
         }
 
         // Unary fallback on the SAME model if SSE stream stalled before first chunk

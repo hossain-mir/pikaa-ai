@@ -46,7 +46,7 @@ class MultiModelCompareRepository(
                 add(
                     CompareModelTarget(
                         id = TARGET_BUILTIN_GEMINI_FLASH,
-                        displayName = "Pikaa Gemini Flash",
+                        displayName = "Novexa Gemini Flash",
                         providerBadge = "Built-in",
                         modelId = FirebaseGeminiAiService.PRIMARY_MODEL_NAME,
                         accentHex = "#56C8FF",
@@ -59,7 +59,7 @@ class MultiModelCompareRepository(
                 add(
                     CompareModelTarget(
                         id = TARGET_BUILTIN_GEMINI_LITE,
-                        displayName = "Pikaa Gemini Lite",
+                        displayName = "Novexa Gemini Lite",
                         providerBadge = "Built-in · Fast",
                         modelId = FirebaseGeminiAiService.FAST_FALLBACK_MODEL_NAME,
                         accentHex = "#A78BFA",

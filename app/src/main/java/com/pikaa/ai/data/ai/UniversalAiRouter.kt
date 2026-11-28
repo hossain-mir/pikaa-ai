@@ -11,8 +11,11 @@ import com.pikaa.ai.domain.model.CustomApiConfig
 import com.pikaa.ai.domain.model.CustomApiProviderType
 import com.pikaa.ai.domain.model.MessageRole
 import com.pikaa.ai.domain.model.ResponseStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -85,7 +88,7 @@ class UniversalAiRouter(
         val allConfigs = configRepository.getConfigsSnapshot()
         val activeConfig = allConfigs.firstOrNull { it.isActive }
 
-        // If no custom API profile is active, preserve 100% of existing built-in Pikaa AI behavior.
+        // If no custom API profile is active, preserve 100% of existing built-in Novexa behavior.
         if (activeConfig == null) {
             emitAll(
                 fallbackProvider.streamResponse(
@@ -123,7 +126,7 @@ class UniversalAiRouter(
                     TAG,
                     "Streaming via profile='${candidate.name}' type=${candidate.providerType.name} model='${candidate.modelId}' (attempt ${index + 1}/${candidateChain.size})"
                 )
-                streamWithSingleConfig(
+                streamWithAuto413Retry(
                     config = candidate,
                     prompt = prompt,
                     history = history,
@@ -140,6 +143,7 @@ class UniversalAiRouter(
                 }
                 return@flow
             } catch (err: Throwable) {
+                if (err is CancellationException) throw err
                 lastError = err
                 val canTryNext = !emittedAnyChunk &&
                     autoFallbackEnabled &&
@@ -187,7 +191,7 @@ class UniversalAiRouter(
         attachedImageBase64: String? = null
     ): Flow<String> = flow {
         try {
-            streamWithSingleConfig(
+            streamWithAuto413Retry(
                 config = config,
                 prompt = prompt,
                 history = history,
@@ -200,7 +204,7 @@ class UniversalAiRouter(
                 if (chunk.isNotEmpty()) emit(chunk)
             }
         } catch (err: Throwable) {
-            if (err is kotlinx.coroutines.CancellationException) throw err
+            if (err is CancellationException) throw err
             throw mapToFriendlyException(err, config)
         }
     }.flowOn(Dispatchers.IO)
@@ -388,7 +392,36 @@ class UniversalAiRouter(
             }
         }
 
-    private fun streamWithSingleConfig(
+    private fun budgetFor(config: CustomApiConfig, hasImage: Boolean): ContextBudget =
+        if (config.providerType == CustomApiProviderType.GROQ || hasImage) {
+            ContextBudget.COMPACT
+        } else {
+            ContextBudget.DEFAULT
+        }
+
+    private fun isTransientRetryableError(err: Throwable): Boolean = when (err) {
+        is CancellationException -> false
+        is SSLException -> false
+        is UniversalAiApiException -> {
+            val code = err.httpCode
+            code == 408 || (code != null && code in 500..599) ||
+                (code == null && err.cause !is SSLException)
+        }
+        is SocketTimeoutException,
+        is ConnectException,
+        is UnknownHostException,
+        is IOException -> true
+        else -> false
+    }
+
+    /**
+     * Streams with [budgetFor].
+     * - If the upstream API responds with HTTP 413 (Payload Too Large) before emitting any tokens,
+     *   automatically retries ONCE using [ContextBudget.MINIMAL_413_RETRY].
+     * - If a transient network/DNS/timeout/5xx error occurs before any tokens are emitted,
+     *   retries up to [MAX_TRANSIENT_RETRIES] times with cancellation-aware exponential backoff.
+     */
+    private fun streamWithAuto413Retry(
         config: CustomApiConfig,
         prompt: String,
         history: List<ChatMessage>,
@@ -397,6 +430,71 @@ class UniversalAiRouter(
         persona: AiPersona,
         customInstructions: String,
         attachedImageBase64: String?
+    ): Flow<String> = flow {
+        val primaryBudget = budgetFor(config, !attachedImageBase64.isNullOrBlank())
+        var activeBudget = primaryBudget
+        var emittedAny = false
+        var retried413 = false
+        var transientRetries = 0
+        val maxTransientRetries = 2
+        val backoffDelaysMs = longArrayOf(350L, 900L)
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            try {
+                streamWithSingleConfig(
+                    config = config,
+                    prompt = prompt,
+                    history = history,
+                    responseStyle = responseStyle,
+                    language = language,
+                    persona = persona,
+                    customInstructions = customInstructions,
+                    attachedImageBase64 = attachedImageBase64,
+                    budget = activeBudget
+                ).collect { chunk ->
+                    if (chunk.isNotEmpty()) {
+                        emittedAny = true
+                        emit(chunk)
+                    }
+                }
+                return@flow
+            } catch (err: Throwable) {
+                if (err is CancellationException) throw err
+                if (!emittedAny && err is UniversalAiApiException && err.httpCode == 413 && !retried413) {
+                    retried413 = true
+                    activeBudget = ContextBudget.MINIMAL_413_RETRY
+                    Log.w(
+                        TAG,
+                        "HTTP 413 from '${config.name}'; retrying once with minimal context budget."
+                    )
+                    continue
+                }
+                if (!emittedAny && transientRetries < maxTransientRetries && isTransientRetryableError(err)) {
+                    val delayMs = backoffDelaysMs.getOrElse(transientRetries) { 900L }
+                    transientRetries++
+                    Log.w(
+                        TAG,
+                        "Transient failure from '${config.name}' (${err.message}); retry #$transientRetries in ${delayMs}ms."
+                    )
+                    delay(delayMs)
+                    continue
+                }
+                throw err
+            }
+        }
+    }
+
+    private fun streamWithSingleConfig(
+        config: CustomApiConfig,
+        prompt: String,
+        history: List<ChatMessage>,
+        responseStyle: ResponseStyle,
+        language: AppLanguage,
+        persona: AiPersona,
+        customInstructions: String,
+        attachedImageBase64: String?,
+        budget: ContextBudget
     ): Flow<String> = if (config.usesNativeGeminiProtocol) {
         streamNativeGemini(
             config = config,
@@ -406,7 +504,8 @@ class UniversalAiRouter(
             language = language,
             persona = persona,
             customInstructions = customInstructions,
-            attachedImageBase64 = attachedImageBase64
+            attachedImageBase64 = attachedImageBase64,
+            budget = budget
         )
     } else {
         streamOpenAiCompatible(
@@ -417,7 +516,8 @@ class UniversalAiRouter(
             language = language,
             persona = persona,
             customInstructions = customInstructions,
-            attachedImageBase64 = attachedImageBase64
+            attachedImageBase64 = attachedImageBase64,
+            budget = budget
         )
     }
 
@@ -429,7 +529,8 @@ class UniversalAiRouter(
         language: AppLanguage,
         persona: AiPersona,
         customInstructions: String,
-        attachedImageBase64: String?
+        attachedImageBase64: String?,
+        budget: ContextBudget
     ): Flow<String> = flow {
         val cleanBaseUrl = validateAndNormalizeBaseUrl(config.baseUrl)
             ?: throw UniversalAiApiException(
@@ -451,9 +552,11 @@ class UniversalAiRouter(
             responseStyle = responseStyle,
             language = language,
             persona = persona,
-            customInstructions = customInstructions
+            customInstructions = customInstructions,
+            maxChars = budget.maxSystemChars
         )
-        val normalizedHistory = normalizeContextMessages(history, maxMessages = MAX_CONTEXT_MESSAGES)
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalizedHistory = normalizeContextMessages(history, budget = budget)
         val messagesArray = JSONArray().apply {
             put(
                 JSONObject().apply {
@@ -477,7 +580,7 @@ class UniversalAiRouter(
                     put(
                         JSONObject().apply {
                             put("type", "text")
-                            put("text", prompt.ifBlank { "Analyze and describe this image in detail." })
+                            put("text", trimmedPrompt.ifBlank { "Analyze and describe this image in detail." })
                         }
                     )
                     put(
@@ -500,7 +603,7 @@ class UniversalAiRouter(
                 put(
                     JSONObject().apply {
                         put("role", "user")
-                        put("content", prompt)
+                        put("content", trimmedPrompt)
                     }
                 )
             }
@@ -520,7 +623,13 @@ class UniversalAiRouter(
         applyAuthAndProviderHeaders(requestBuilder, config, cleanKey)
 
         val call = streamClient.newCall(requestBuilder.build())
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null && !call.isCanceled()) {
+                call.cancel()
+            }
+        }
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val rawErr = response.body?.string()
@@ -570,6 +679,7 @@ class UniversalAiRouter(
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             if (!call.isCanceled()) {
                 call.cancel()
             }
@@ -584,7 +694,8 @@ class UniversalAiRouter(
         language: AppLanguage,
         persona: AiPersona,
         customInstructions: String,
-        attachedImageBase64: String?
+        attachedImageBase64: String?,
+        budget: ContextBudget
     ): Flow<String> = flow {
         val cleanBaseUrl = validateAndNormalizeBaseUrl(config.baseUrl)
             ?: throw UniversalAiApiException(
@@ -602,7 +713,8 @@ class UniversalAiRouter(
             )
         }
 
-        val normalizedHistory = normalizeContextMessages(history, maxMessages = MAX_CONTEXT_MESSAGES)
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalizedHistory = normalizeContextMessages(history, budget = budget)
         val contentsArray = JSONArray().apply {
             normalizedHistory.forEach { msg ->
                 put(
@@ -633,7 +745,7 @@ class UniversalAiRouter(
                 put(
                     JSONObject().put(
                         "text",
-                        prompt.ifBlank { "Analyze and describe this image in detail." }
+                        trimmedPrompt.ifBlank { "Analyze and describe this image in detail." }
                     )
                 )
             }
@@ -649,7 +761,8 @@ class UniversalAiRouter(
             responseStyle = responseStyle,
             language = language,
             persona = persona,
-            customInstructions = customInstructions
+            customInstructions = customInstructions,
+            maxChars = budget.maxSystemChars
         )
 
         val payload = JSONObject().apply {
@@ -676,7 +789,13 @@ class UniversalAiRouter(
             .build()
 
         val call = streamClient.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null && !call.isCanceled()) {
+                call.cancel()
+            }
+        }
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val rawErr = response.body?.string()
@@ -715,6 +834,7 @@ class UniversalAiRouter(
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             if (!call.isCanceled()) {
                 call.cancel()
             }
@@ -737,8 +857,8 @@ class UniversalAiRouter(
             if (config.providerType == CustomApiProviderType.OPENROUTER ||
                 config.baseUrl.contains("openrouter.ai", ignoreCase = true)
             ) {
-                builder.header("HTTP-Referer", "https://pikaa.ai")
-                builder.header("X-Title", "Pikaa AI")
+                builder.header("HTTP-Referer", "https://novexa.ai")
+                builder.header("X-Title", "Novexa")
             }
         }
     }
@@ -858,7 +978,7 @@ class UniversalAiRouter(
     }.getOrDefault("")
 
     private fun isFallbackHttpCode(code: Int): Boolean =
-        code == 429 || code == 402 || code == 408 || code >= 500 || code == 401 || code == 403 || code == 404
+        code == 429 || code == 413 || code == 402 || code == 408 || code >= 500 || code == 401 || code == 403 || code == 404
 
     private fun shouldFallbackOnError(err: Throwable): Boolean = when (err) {
         is UniversalAiApiException -> err.isFallbackEligible
@@ -913,6 +1033,7 @@ class UniversalAiRouter(
         val suffix = if (serverDetail.isNotBlank()) " ($serverDetail)" else ""
         return when (code) {
             401, 403 -> "Invalid API Key ($code): $providerName rejected your credentials.$suffix"
+            413 -> "Request Too Large (413): This prompt or conversation exceeded $providerName's size limit. Try shortening your message or starting a new chat, then tap Retry.$suffix"
             429 -> "Rate Limit Exceeded (429): $providerName quota or rate limit reached.$suffix"
             404 -> "Invalid Model or Endpoint URL (404): Verify the Model ID and Base URL for $providerName.$suffix"
             400 -> "Bad Request (400) from $providerName: Check your Model ID or request format.$suffix"
@@ -936,7 +1057,7 @@ class UniversalAiRouter(
         }.getOrDefault("")
         // Sanitize so no accidental secret echo appears in UI
         return extracted
-            .replace(Regex("""(sk-|gsk_|AIza|Bearer\s+)[A-Za-z0-9_\-]{8,}"""), "[REDACTED]")
+            .replace(com.pikaa.ai.ui.components.FastRegex.SECRET_REDACT, "[REDACTED]")
             .trim()
             .take(140)
     }
@@ -945,18 +1066,20 @@ class UniversalAiRouter(
         private const val MAX_CONTEXT_MESSAGES = 10
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-        private fun defaultStreamClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        private fun defaultStreamClient(): OkHttpClient =
+            com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+                connectTimeoutSeconds = 20L,
+                writeTimeoutSeconds = 20L,
+                readTimeoutSeconds = 90L,
+                retryOnConnectionFailure = true
+            ).build()
 
-        private fun defaultProbeClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .writeTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        private fun defaultProbeClient(): OkHttpClient =
+            com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+                connectTimeoutSeconds = 12L,
+                writeTimeoutSeconds = 12L,
+                readTimeoutSeconds = 20L,
+                retryOnConnectionFailure = true
+            ).build()
     }
 }

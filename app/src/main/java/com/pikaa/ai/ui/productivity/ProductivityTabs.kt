@@ -283,6 +283,7 @@ internal fun TodoTabContent(
     uiState: ProductivityUiState,
     onAddTodo: (title: String, notes: String, priority: TodoPriority) -> Unit,
     onToggleTodo: (com.pikaa.ai.domain.model.TodoItem) -> Unit,
+    onScheduleTodoAlert: (com.pikaa.ai.domain.model.TodoItem) -> Unit = {},
     onDeleteTodo: (String) -> Unit
 ) {
     val glass = LocalPikaaGlass.current
@@ -401,6 +402,21 @@ internal fun TodoTabContent(
                                 color = badgeColor
                             )
                         }
+                        if (!item.isCompleted) {
+                            IconButton(
+                                onClick = { onScheduleTodoAlert(item) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("todo_alert_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsActive,
+                                    contentDescription = stringResource(R.string.cd_schedule_deadline_alert),
+                                    tint = glass.accentCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { onDeleteTodo(item.id) },
                             modifier = Modifier.minimumInteractiveComponentSize()
@@ -424,6 +440,7 @@ internal fun PlannerTabContent(
     uiState: ProductivityUiState,
     onSelectDate: (String) -> Unit,
     onAddEvent: (title: String, startTime: String, endTime: String, notes: String) -> Unit,
+    onScheduleEventAlert: (com.pikaa.ai.domain.model.PlannerEvent) -> Unit = {},
     onDeleteEvent: (String) -> Unit
 ) {
     val glass = LocalPikaaGlass.current
@@ -589,6 +606,19 @@ internal fun PlannerTabContent(
                             }
                         }
                         IconButton(
+                            onClick = { onScheduleEventAlert(event) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("planner_alert_${event.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NotificationsActive,
+                                contentDescription = stringResource(R.string.cd_schedule_study_alert),
+                                tint = glass.accentCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
                             onClick = { onDeleteEvent(event.id) },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
@@ -610,7 +640,8 @@ internal fun PlannerTabContent(
 internal fun RemindersTabContent(
     reminders: List<LocalReminder>,
     onScheduleReminder: (title: String, message: String, delayMinutes: Int) -> Unit,
-    onDeleteReminder: (LocalReminder) -> Unit
+    onDeleteReminder: (LocalReminder) -> Unit,
+    onOpenNotificationsCenter: () -> Unit = {}
 ) {
     val glass = LocalPikaaGlass.current
     val haptics = LocalHapticFeedback.current
@@ -626,6 +657,49 @@ internal fun RemindersTabContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            LiquidGlassCard(
+                shape = RoundedCornerShape(20.dp),
+                accentBorder = true,
+                onClick = onOpenNotificationsCenter,
+                contentPadding = 14.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reminders_open_smart_center_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.NotificationsActive,
+                        contentDescription = null,
+                        tint = glass.accentCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.prod_smart_notif_banner_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.prod_smart_notif_banner_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.subtleText
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = stringResource(R.string.cd_open_notifications),
+                        tint = glass.accentCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         item {
             LiquidGlassCard(
                 shape = RoundedCornerShape(24.dp),

@@ -46,6 +46,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.pikaa.ai.navigation.PikaaRoute
@@ -203,14 +207,25 @@ private fun GlassNavItem(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
+    val accessibility = LocalAccessibilityConfig.current
+    val targetBg = if (selected) glass.navActivePill else Color.Transparent
+    val targetContentColor = if (selected) MaterialTheme.colorScheme.primary else glass.subtleText
     val activePillBg by animateColorAsState(
-        targetValue = if (selected) glass.navActivePill else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = targetBg,
+        animationSpec = if (accessibility.effectiveReducedMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow)
+        },
         label = "nav_pill_bg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else glass.subtleText,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = targetContentColor,
+        animationSpec = if (accessibility.effectiveReducedMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow)
+        },
         label = "nav_item_color"
     )
     val itemShape = RoundedCornerShape(22.dp)
@@ -219,9 +234,15 @@ private fun GlassNavItem(
     Column(
         modifier = modifier
             .testTag(tab.testTag)
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                this.contentDescription = "$label tab"
+                this.stateDescription = if (selected) "Selected" else "Not selected"
+            }
             .minimumInteractiveComponentSize()
             .clip(itemShape)
             .background(activePillBg)
+            .accessibleFocusRing(shape = itemShape)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -229,7 +250,7 @@ private fun GlassNavItem(
     ) {
         Icon(
             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-            contentDescription = label,
+            contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(22.dp)
         )

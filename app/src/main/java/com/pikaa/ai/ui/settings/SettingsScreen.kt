@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -112,9 +113,23 @@ import com.pikaa.ai.domain.model.ThemeMode
 import com.pikaa.ai.domain.model.TtsVoicePreset
 import com.pikaa.ai.domain.model.VoiceInputLanguage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.TextFields
 import com.pikaa.ai.ui.chat.MultilingualVoicePickerDialog
+import com.pikaa.ai.ui.components.AccessibilityConfig
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.LocalAccessibilityConfig
 import com.pikaa.ai.ui.components.PikaaPrismEmblem
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import com.pikaa.ai.ui.theme.PikaaAccent
 import com.pikaa.ai.ui.theme.PikaaBackgroundDark
@@ -138,10 +153,14 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
     onOpenPrivacyAbout: () -> Unit,
     onOpenMemoryHub: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenBackupRestore: () -> Unit = {},
     bottomNavOverlayPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val intelligentNotifPrefs by viewModel.intelligentNotificationPrefs.collectAsStateWithLifecycle()
+    val unreadNotifCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val memoryFacts by viewModel.memoryFacts.collectAsStateWithLifecycle()
     val dailyUsage by viewModel.dailyUsage.collectAsStateWithLifecycle()
     val authSession by viewModel.authSession.collectAsStateWithLifecycle()
@@ -253,7 +272,8 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.accessibleHeading()
                     )
                     Text(
                         text = stringResource(R.string.settings_subtitle),
@@ -280,6 +300,13 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("settings_auth_row")
                         )
                     }
+                    SettingsActionCard(
+                        icon = Icons.Outlined.Backup,
+                        title = stringResource(R.string.settings_backup_restore_title),
+                        subtitle = stringResource(R.string.settings_backup_restore_subtitle),
+                        onClick = onOpenBackupRestore,
+                        modifier = Modifier.testTag("settings_backup_restore_row")
+                    )
                     PersonalMemorySettingsCard(
                         memoryEnabled = preferences.memoryEnabled,
                         memoryRequireApproval = preferences.memoryRequireApproval,
@@ -372,6 +399,32 @@ fun SettingsScreen(
                                 .testTag("settings_theme_light_card")
                         )
                     }
+                }
+            }
+
+            // Phase 32: Accessibility Controls (Text Size, High Contrast, Reduced Motion, Keyboard)
+            item {
+                val accessibilityConfig = LocalAccessibilityConfig.current
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionLabel(text = stringResource(R.string.settings_section_accessibility))
+                    AccessibilitySettingsCard(
+                        textScaleFactor = preferences.textScaleFactor,
+                        highContrastEnabled = preferences.highContrastEnabled,
+                        reducedMotionEnabled = preferences.reducedMotionEnabled,
+                        systemReducedMotionActive = accessibilityConfig.systemReducedMotion,
+                        onTextScaleChange = { scale ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setTextScaleFactor(scale)
+                        },
+                        onHighContrastChange = { enabled ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setHighContrastEnabled(enabled)
+                        },
+                        onReducedMotionChange = { enabled ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setReducedMotionEnabled(enabled)
+                        }
+                    )
                 }
             }
 
@@ -511,10 +564,32 @@ fun SettingsScreen(
                 }
             }
 
-            // Phase 9: Notifications & Alerts Section
+            // Phase 9 & Phase 29: Opt-In Intelligent Notifications & Alerts Section
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionLabel(text = stringResource(R.string.settings_section_notifications))
+
+                    val notifCenterSubtitle = buildString {
+                        if (intelligentNotifPrefs.masterOptInEnabled) {
+                            append("Opted in (${intelligentNotifPrefs.enabledCategoryCount} active)")
+                        } else {
+                            append("Opt-in disabled (zero unsolicited alerts)")
+                        }
+                        if (intelligentNotifPrefs.quietHoursEnabled) {
+                            append(" · Quiet ${intelligentNotifPrefs.formattedQuietWindow()}")
+                        }
+                        if (unreadNotifCount > 0) {
+                            append(" · $unreadNotifCount unread")
+                        }
+                    }
+                    SettingsActionCard(
+                        icon = Icons.Outlined.NotificationsActive,
+                        title = stringResource(R.string.settings_notif_center_title),
+                        subtitle = notifCenterSubtitle,
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.testTag("settings_open_notifications_center")
+                    )
+
                     LiquidGlassCard(
                         shape = RoundedCornerShape(22.dp),
                         contentPadding = 0.dp,
@@ -524,7 +599,7 @@ fun SettingsScreen(
                             SettingsToggleRow(
                                 title = stringResource(R.string.settings_notif_reminders_title),
                                 subtitle = stringResource(R.string.settings_notif_reminders_desc),
-                                checked = preferences.reminderNotificationsEnabled,
+                                checked = intelligentNotifPrefs.masterOptInEnabled && intelligentNotifPrefs.remindersEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled && !notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -540,7 +615,7 @@ fun SettingsScreen(
                             SettingsToggleRow(
                                 title = stringResource(R.string.settings_notif_ai_updates_title),
                                 subtitle = stringResource(R.string.settings_notif_ai_updates_desc),
-                                checked = preferences.aiUpdateNotificationsEnabled,
+                                checked = intelligentNotifPrefs.masterOptInEnabled && intelligentNotifPrefs.customAiNotificationsEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled && !notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -1448,12 +1523,217 @@ private fun CustomInstructionsCard(
 }
 
 @Composable
+private fun AccessibilitySettingsCard(
+    textScaleFactor: Float,
+    highContrastEnabled: Boolean,
+    reducedMotionEnabled: Boolean,
+    systemReducedMotionActive: Boolean,
+    onTextScaleChange: (Float) -> Unit,
+    onHighContrastChange: (Boolean) -> Unit,
+    onReducedMotionChange: (Boolean) -> Unit
+) {
+    val glass = LocalPikaaGlass.current
+    val presets = AccessibilityConfig.TEXT_SCALE_PRESETS
+    val percent = (textScaleFactor * 100f).toInt()
+
+    LiquidGlassCard(
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = 16.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_accessibility_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.TextFields,
+                        contentDescription = null,
+                        tint = glass.accentCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.settings_text_size_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_text_size_subtitle, percent),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.subtleText
+                        )
+                    }
+                }
+                if (abs(textScaleFactor - 1.0f) > 0.02f) {
+                    TextButton(
+                        onClick = { onTextScaleChange(1.0f) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("settings_text_size_reset_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_text_size_reset),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = glass.accentCyan
+                        )
+                    }
+                }
+            }
+
+            Slider(
+                value = textScaleFactor,
+                onValueChange = onTextScaleChange,
+                valueRange = AccessibilityConfig.MIN_TEXT_SCALE..AccessibilityConfig.MAX_TEXT_SCALE,
+                steps = 12,
+                colors = SliderDefaults.colors(
+                    thumbColor = glass.accentCyan,
+                    activeTrackColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = "Text size scale, $percent percent"
+                    }
+                    .testTag("settings_text_size_slider")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presets.forEach { preset ->
+                    val presetPercent = (preset * 100f).toInt()
+                    val selected = abs(textScaleFactor - preset) < 0.04f
+                    val chipShape = RoundedCornerShape(14.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(chipShape)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                                } else {
+                                    glass.codeSurface
+                                }
+                            )
+                            .border(
+                                BorderStroke(
+                                    1.dp,
+                                    if (selected) glass.accentCyan else glass.glassBorderTopLeft
+                                ),
+                                chipShape
+                            )
+                            .accessibleFocusRing(shape = chipShape)
+                            .accessibleSelectable(
+                                selected = selected,
+                                label = "Text size $presetPercent percent",
+                                itemRole = Role.RadioButton
+                            )
+                            .clickable(role = Role.RadioButton) { onTextScaleChange(preset) }
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_text_scale_$presetPercent"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$presetPercent%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else glass.subtleText
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(glass.codeSurface)
+                    .border(BorderStroke(1.dp, glass.divider), RoundedCornerShape(14.dp))
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_text_size_preview),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            HorizontalDivider(color = glass.divider)
+
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_high_contrast_title),
+                subtitle = stringResource(R.string.settings_high_contrast_subtitle),
+                checked = highContrastEnabled,
+                onCheckedChange = onHighContrastChange,
+                modifier = Modifier.testTag("settings_high_contrast_toggle")
+            )
+
+            HorizontalDivider(color = glass.divider)
+
+            val reducedSubtitle = if (systemReducedMotionActive) {
+                "${stringResource(R.string.settings_reduced_motion_subtitle)} ${stringResource(R.string.settings_reduced_motion_system_note)}"
+            } else {
+                stringResource(R.string.settings_reduced_motion_subtitle)
+            }
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_reduced_motion_title),
+                subtitle = reducedSubtitle,
+                checked = reducedMotionEnabled,
+                onCheckedChange = onReducedMotionChange,
+                modifier = Modifier.testTag("settings_reduced_motion_toggle")
+            )
+
+            HorizontalDivider(color = glass.divider)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Keyboard,
+                    contentDescription = null,
+                    tint = glass.accentCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_keyboard_shortcuts_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_keyboard_shortcuts_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.subtleText
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionLabel(text: String) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = LocalPikaaGlass.current.accentCyan,
-        modifier = Modifier.padding(start = 4.dp)
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .accessibleHeading()
     )
 }
 
@@ -1476,7 +1756,12 @@ private fun ThemeOptionCard(
         accentBorder = selected,
         onClick = onClick,
         contentPadding = 14.dp,
-        modifier = modifier.minimumInteractiveComponentSize()
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                this.stateDescription = if (selected) "Selected" else "Not selected"
+            }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
@@ -1559,11 +1844,17 @@ private fun SettingsToggleRow(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
+    val rowShape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clickable { onCheckedChange(!checked) }
+            .clip(rowShape)
+            .accessibleFocusRing(shape = rowShape)
+            .semantics(mergeDescendants = true) {
+                this.stateDescription = if (checked) "On" else "Off"
+            }
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1585,11 +1876,12 @@ private fun SettingsToggleRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary
-            )
+            ),
+            modifier = Modifier.clearAndSetSemantics {}
         )
     }
 }
@@ -1612,6 +1904,7 @@ private fun SettingsActionCard(
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
+            .semantics(mergeDescendants = true) {}
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

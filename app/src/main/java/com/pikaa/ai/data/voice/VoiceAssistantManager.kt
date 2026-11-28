@@ -489,15 +489,15 @@ class VoiceAssistantManager(
         speechRate: Float
     ) {
         val sampleText = when (language) {
-            VoiceInputLanguage.BENGALI -> "হ্যালো! আমি পিকা এআই, আপনার স্বাভাবিক ভয়েস সহকারী।"
-            VoiceInputLanguage.HINDI -> "नमस्ते! मैं पिका एआई हूँ, आपकी आवाज़ सहायता के लिए तैयार हूँ।"
-            VoiceInputLanguage.SPANISH -> "Hola, soy Pikaa AI. Estoy listo para conversar contigo de forma natural."
-            VoiceInputLanguage.FRENCH -> "Bonjour, je suis Pikaa AI. Je suis prêt pour une conversation naturelle."
-            VoiceInputLanguage.GERMAN -> "Hallo, ich bin Pikaa AI. Ich bin bereit für ein natürliches Gespräch."
-            VoiceInputLanguage.ARABIC -> "مرحباً، أنا بيكا، مساعدك الصوتي الذكي."
-            VoiceInputLanguage.JAPANESE -> "こんにちは、ピカーAIです。自然な音声会話の準備ができています。"
-            VoiceInputLanguage.PORTUGUESE -> "Olá! Eu sou a Pikaa AI, pronta para conversar naturalmente com você."
-            VoiceInputLanguage.ENGLISH -> "Hi! I'm Pikaa AI, ready for natural low-latency voice conversation."
+            VoiceInputLanguage.BENGALI -> "হ্যালো! আমি নোভেস্ক্সা, আপনার স্বাভাবিক ভয়েস সহকারী।"
+            VoiceInputLanguage.HINDI -> "नमस्ते! मैं नोवेक्सा हूँ, आपकी आवाज़ सहायता के लिए तैयार हूँ।"
+            VoiceInputLanguage.SPANISH -> "Hola, soy Novexa. Estoy listo para conversar contigo de forma natural."
+            VoiceInputLanguage.FRENCH -> "Bonjour, je suis Novexa. Je suis prêt pour une conversation naturelle."
+            VoiceInputLanguage.GERMAN -> "Hallo, ich bin Novexa. Ich bin bereit für ein natürliches Gespräch."
+            VoiceInputLanguage.ARABIC -> "مرحباً، أنا نوفيكسا، مساعدك الصوتي الذكي."
+            VoiceInputLanguage.JAPANESE -> "こんにちは、ノヴェクサです。自然な音声会話の準備ができています。"
+            VoiceInputLanguage.PORTUGUESE -> "Olá! Eu sou a Novexa, pronta para conversar naturalmente com você."
+            VoiceInputLanguage.ENGLISH -> "Hi! I'm Novexa, ready for natural low-latency voice conversation."
         }
         speak(
             rawMarkdownText = sampleText,

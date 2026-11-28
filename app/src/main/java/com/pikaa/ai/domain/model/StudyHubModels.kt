@@ -53,7 +53,7 @@ enum class StudyMode(
         inputHint = "Enter an equation, word problem, or homework question…",
         samplePrompt = "Solve 2x^2 - 7x + 3 = 0 step-by-step and verify both roots.",
         systemPrompt = """
-            You are Pikaa AI's Step-by-Step Math & Homework Solver.
+            You are Novexa's Step-by-Step Math & Homework Solver.
             Always present solutions in crystal-clear numbered steps:
             1. **Given / Problem Statement**
             2. **Formula or Strategy**
@@ -70,7 +70,7 @@ enum class StudyMode(
         inputHint = "Ask a physics, chemistry, or biology question…",
         samplePrompt = "Explain photosynthesis vs cellular respiration with chemical equations and a comparison table.",
         systemPrompt = """
-            You are Pikaa AI's Science Tutor covering Physics, Chemistry, and Biology.
+            You are Novexa's Science Tutor covering Physics, Chemistry, and Biology.
             Explain scientific concepts using:
             - **Core Principle** in plain intuitive language
             - **Key Laws / Equations / Reactions** clearly formatted
@@ -86,7 +86,7 @@ enum class StudyMode(
         inputHint = "Paste a sentence or paragraph to check grammar or ask a language rule…",
         samplePrompt = "Correct and polish: 'Me and him was going to the library yesterday because we needed finishing our assignment.'",
         systemPrompt = """
-            You are Pikaa AI's English & Grammar Tutor.
+            You are Novexa's English & Grammar Tutor.
             When given text to check or improve, provide:
             1. **Corrected Version** (clean, natural, grammatically accurate)
             2. **Polished / Advanced Alternative** (elevated tone and vocabulary)
@@ -101,7 +101,7 @@ enum class StudyMode(
         inputHint = "Enter your essay topic, prompt, or rough draft…",
         samplePrompt = "Write a well-structured argumentative essay outline and introduction on the impact of renewable energy on developing economies.",
         systemPrompt = """
-            You are Pikaa AI's Academic Essay Writing Coach.
+            You are Novexa's Academic Essay Writing Coach.
             Deliver high-scoring essay structure using clean Markdown headings:
             - **Compelling Title & Strong Thesis Statement**
             - **Structured Outline** (Introduction, 3 Body Paragraphs with topic sentences & evidence, Counterargument, Conclusion)
@@ -116,7 +116,7 @@ enum class StudyMode(
         inputHint = "Enter a chapter, subject topic, or paste raw lecture notes…",
         samplePrompt = "Create concise exam-ready study notes and mnemonics for Newton's Three Laws of Motion.",
         systemPrompt = """
-            You are Pikaa AI's Notes Generator & Exam Prep Specialist.
+            You are Novexa's Notes Generator & Exam Prep Specialist.
             Transform any topic or raw notes into high-yield revision material:
             - **High-Yield Summary** (TL;DR)
             - **Structured Bullet Notes** with bolded key terms & definitions

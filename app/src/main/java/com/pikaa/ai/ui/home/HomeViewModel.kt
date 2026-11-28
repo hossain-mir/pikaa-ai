@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pikaa.ai.data.repository.ChatRepository
+import com.pikaa.ai.data.repository.IntelligentNotificationsRepository
 import com.pikaa.ai.domain.model.Conversation
 import com.pikaa.ai.domain.model.SuggestedPrompt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,11 +17,13 @@ import kotlinx.coroutines.launch
 data class HomeUiState(
     val recentConversations: List<Conversation> = emptyList(),
     val suggestedPrompts: List<SuggestedPrompt> = emptyList(),
-    val composerInput: String = ""
+    val composerInput: String = "",
+    val unreadNotificationCount: Int = 0
 )
 
 class HomeViewModel(
-    private val chatRepository: ChatRepository
+    private val chatRepository: ChatRepository,
+    private val notificationsRepository: IntelligentNotificationsRepository
 ) : ViewModel() {
 
     private val composerInput = MutableStateFlow("")
@@ -28,12 +31,14 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         chatRepository.observeRecentConversations(limit = 4),
-        composerInput
-    ) { recent, input ->
+        composerInput,
+        notificationsRepository.unreadCountFlow
+    ) { recent, input, unreadNotifications ->
         HomeUiState(
             recentConversations = recent,
             suggestedPrompts = suggestedPrompts,
-            composerInput = input
+            composerInput = input,
+            unreadNotificationCount = unreadNotifications
         )
     }.stateIn(
         scope = viewModelScope,
@@ -61,11 +66,14 @@ class HomeViewModel(
     }
 
     companion object {
-        fun factory(chatRepository: ChatRepository): ViewModelProvider.Factory =
+        fun factory(
+            chatRepository: ChatRepository,
+            notificationsRepository: IntelligentNotificationsRepository
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return HomeViewModel(chatRepository) as T
+                    return HomeViewModel(chatRepository, notificationsRepository) as T
                 }
             }
     }

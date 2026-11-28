@@ -21,6 +21,9 @@ object PikaaRoute {
     const val TOOLS_HUB = "tools_hub"
     const val MULTI_MODEL_COMPARE = "multi_model_compare"
     const val PROMPT_STUDIO = "prompt_studio"
+    const val NOTIFICATIONS_CENTER = "notifications_center"
+    const val GLOBAL_SEARCH = "global_search"
+    const val BACKUP_RESTORE = "backup_restore"
 
     const val LEGAL_BASE = "legal_hub"
     const val ARG_LEGAL_DOC = "doc"
@@ -37,6 +40,8 @@ object PikaaRoute {
     const val SHORTCUT_NEW_CHAT = "com.pikaa.ai.SHORTCUT_NEW_CHAT"
     const val SHORTCUT_VOICE_ASSISTANT = "com.pikaa.ai.SHORTCUT_VOICE_ASSISTANT"
     const val SHORTCUT_STUDY_HELPER = "com.pikaa.ai.SHORTCUT_STUDY_HELPER"
+    const val ACTION_OPEN_NOTIFICATIONS = "com.pikaa.ai.ACTION_OPEN_NOTIFICATIONS"
+    const val EXTRA_NOTIFICATION_TARGET_ROUTE = "extra_notification_target_route"
 
     const val STUDY_HUB_BASE = "study_hub"
     const val ARG_HUB_TAB = "tab"
@@ -69,4 +74,30 @@ object PikaaRoute {
     fun legalRoute(doc: LegalDocumentType = LegalDocumentType.PRIVACY_POLICY): String {
         return "$LEGAL_BASE?$ARG_LEGAL_DOC=${doc.name}"
     }
+
+    fun isSafeNotificationTargetRoute(route: String?): Boolean {
+        val candidate = route?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val base = candidate.substringBefore('?')
+        return base in setOf(
+            HOME,
+            HISTORY,
+            SETTINGS,
+            TOOLS_HUB,
+            IMAGE_STUDIO,
+            WORKSPACE,
+            MEMORY_HUB,
+            PROMPT_STUDIO,
+            NOTIFICATIONS_CENTER,
+            GLOBAL_SEARCH,
+            BACKUP_RESTORE,
+            STUDY_HUB_BASE,
+            PRODUCTIVITY_BASE,
+            CHAT_BASE
+        )
+    }
 }
+
+data class PikaaLaunchRequest(
+    val action: String,
+    val targetRoute: String? = null
+)

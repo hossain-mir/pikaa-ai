@@ -3,6 +3,7 @@ package com.pikaa.ai.ui.tools
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
 import com.pikaa.ai.data.repository.AiToolsHubRepository
@@ -237,7 +238,9 @@ class AiToolsHubViewModel(
                     spec = current.tool,
                     selectedOption = current.selectedOption,
                     rawInput = input
-                ).collect { chunk ->
+                )
+                    .coalesceChunks(minEmitIntervalMs = 40L)
+                    .collect { chunk ->
                     builder.append(chunk)
                     runnerState.update { state ->
                         state?.copy(outputText = builder.toString(), isRunning = true)
@@ -328,7 +331,7 @@ class AiToolsHubViewModel(
                 title = "${tool.title} · $moduleLabel",
                 optionUsed = moduleLabel,
                 inputPreview = "Opened integrated $moduleLabel",
-                outputPreview = "Launched existing Pikaa AI $moduleLabel directly",
+                outputPreview = "Launched existing Novexa $moduleLabel directly",
                 actionType = "MODULE_LAUNCH"
             )
         }

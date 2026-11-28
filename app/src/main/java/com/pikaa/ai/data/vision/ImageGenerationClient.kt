@@ -15,6 +15,7 @@ import com.pikaa.ai.data.ai.AiProvider
 import com.pikaa.ai.data.ai.CustomBackendProvider
 import com.pikaa.ai.domain.model.GeneratedImageItem
 import com.pikaa.ai.domain.model.ImageAspectRatio
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -31,6 +32,7 @@ import kotlin.math.abs
 
 private const val TAG = "ImageGenerationClient"
 private const val PROMPT_ENHANCER_MODEL = "gemini-3.5-flash-lite"
+private const val MAX_IMAGE_DOWNLOAD_BYTES = 16L * 1024L * 1024L
 
 /**
  * Real HTTP & Firebase AI image generation and image editing client.
@@ -47,12 +49,12 @@ private const val PROMPT_ENHANCER_MODEL = "gemini-3.5-flash-lite"
 class ImageGenerationClient(
     private val aiProvider: AiProvider,
     private val customBackendProvider: CustomBackendProvider? = null,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val httpClient: OkHttpClient = com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+        connectTimeoutSeconds = 25L,
+        readTimeoutSeconds = 90L,
+        writeTimeoutSeconds = 30L,
+        followRedirects = true
+    ).build()
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -91,6 +93,7 @@ class ImageGenerationClient(
                 }
             }
         }.getOrElse { err ->
+            if (err is CancellationException) throw err
             Log.w(TAG, "Prompt enhancement skipped (${err.message}); using original prompt")
             clean
         }
@@ -187,7 +190,7 @@ class ImageGenerationClient(
                 onFailure = { err ->
                     val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
                         ?: lastFailure?.localizedMessage
-                        ?: "Image editing requires either your Pikaa backend /generate-image route or an enabled Gemini image model."
+                        ?: "Image editing requires either your Novexa backend /generate-image route or an enabled Gemini image model."
                     Result.failure(IllegalStateException(detail, err))
                 }
             )
@@ -273,17 +276,19 @@ class ImageGenerationClient(
             val returnedEnhanced = json.optString("enhanced_prompt", "").trim()
                 .ifBlank { enhancedPrompt.orEmpty() }
                 .takeIf { it.isNotBlank() }
-            val providerName = json.optString("provider", "Pikaa Backend Image")
+            val providerName = json.optString("provider", "Novexa Backend Image")
 
             val finalBase64 = when {
                 returnedBase64.isNotEmpty() -> {
                     val cleaned = returnedBase64.substringAfter("base64,", returnedBase64)
-                    val decoded = BitmapFactory.decodeByteArray(
-                        Base64.decode(cleaned, Base64.DEFAULT),
-                        0,
-                        Base64.decode(cleaned, Base64.DEFAULT).size
-                    ) ?: throw IOException("Backend returned invalid image bytes.")
-                    ImageVisionProcessor.bitmapToBase64Jpeg(decoded, quality = 92)
+                    val rawBytes = Base64.decode(cleaned, Base64.DEFAULT)
+                    val decoded = ImageVisionProcessor.decodeSampledBitmapFromBytes(rawBytes, maxDimension = 1536)
+                        ?: throw IOException("Backend returned invalid image bytes.")
+                    try {
+                        ImageVisionProcessor.bitmapToBase64Jpeg(decoded, quality = 92)
+                    } finally {
+                        if (!decoded.isRecycled) decoded.recycle()
+                    }
                 }
                 returnedUrl.startsWith("https://") -> downloadHttpsImageAsBase64(returnedUrl)
                 else -> throw IOException("Backend /generate-image response did not contain image_base64 or image_url.")
@@ -331,7 +336,7 @@ class ImageGenerationClient(
         val req = Request.Builder()
             .url(url)
             .header("Accept", "image/*")
-            .header("User-Agent", "PikaaAI-Android/1.0")
+            .header("User-Agent", "Novexa-Android/1.0")
             .get()
             .build()
 
@@ -339,14 +344,27 @@ class ImageGenerationClient(
             if (!response.isSuccessful) {
                 throw IOException("Image service returned HTTP ${response.code}")
             }
-            val bytes = response.body?.bytes()
-                ?: throw IOException("Image service returned an empty body.")
+            val body = response.body ?: throw IOException("Image service returned an empty body.")
+            val declaredLength = body.contentLength()
+            if (declaredLength > MAX_IMAGE_DOWNLOAD_BYTES) {
+                throw IOException("Image exceeds maximum allowed size (${MAX_IMAGE_DOWNLOAD_BYTES / (1024 * 1024)} MB).")
+            }
+            val bytes = body.bytes()
+            if (bytes.size > MAX_IMAGE_DOWNLOAD_BYTES) {
+                throw IOException("Image exceeds maximum allowed size (${MAX_IMAGE_DOWNLOAD_BYTES / (1024 * 1024)} MB).")
+            }
             if (bytes.size < 256) {
                 throw IOException("Image service returned an invalid payload.")
             }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bitmap = ImageVisionProcessor.decodeSampledBitmapFromBytes(bytes, maxDimension = 1536)
                 ?: throw IOException("Could not decode returned image bitmap.")
-            return ImageVisionProcessor.bitmapToBase64Jpeg(bitmap, quality = 92)
+            return try {
+                ImageVisionProcessor.bitmapToBase64Jpeg(bitmap, maxDimension = 1536, quality = 92)
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
         }
     }
 }

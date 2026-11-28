@@ -7,6 +7,7 @@ import com.pikaa.ai.domain.model.ChatMessage
 import com.pikaa.ai.domain.model.MessageRole
 import com.pikaa.ai.domain.model.ResponseStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 private const val TAG = "GroqVisionProvider"
 
@@ -51,12 +51,65 @@ class GroqVisionProvider(
             "Groq Vision API key is empty."
         }
 
+        var emittedAny = false
+        try {
+            streamOnce(
+                cleanKey = cleanKey,
+                prompt = prompt,
+                history = history,
+                responseStyle = responseStyle,
+                language = language,
+                persona = persona,
+                customInstructions = customInstructions,
+                attachedImageBase64 = attachedImageBase64,
+                budget = ContextBudget.COMPACT
+            ).collect { chunk ->
+                if (chunk.isNotEmpty()) {
+                    emittedAny = true
+                    emit(chunk)
+                }
+            }
+        } catch (err: UniversalAiApiException) {
+            if (err.httpCode == 413 && !emittedAny) {
+                Log.w(TAG, "Groq Vision returned HTTP 413; retrying once with minimal context budget.")
+                streamOnce(
+                    cleanKey = cleanKey,
+                    prompt = prompt,
+                    history = history,
+                    responseStyle = responseStyle,
+                    language = language,
+                    persona = persona,
+                    customInstructions = customInstructions,
+                    attachedImageBase64 = attachedImageBase64,
+                    budget = ContextBudget.MINIMAL_413_RETRY
+                ).collect { chunk ->
+                    if (chunk.isNotEmpty()) emit(chunk)
+                }
+            } else {
+                throw err
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun streamOnce(
+        cleanKey: String,
+        prompt: String,
+        history: List<ChatMessage>,
+        responseStyle: ResponseStyle,
+        language: AppLanguage,
+        persona: AiPersona,
+        customInstructions: String,
+        attachedImageBase64: String?,
+        budget: ContextBudget
+    ): Flow<String> = flow {
         val systemText = buildSystemInstructionText(
             responseStyle = responseStyle,
             language = language,
             persona = persona,
-            customInstructions = customInstructions
+            customInstructions = customInstructions,
+            maxChars = budget.maxSystemChars
         )
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
 
         val messagesArray = JSONArray().apply {
             put(
@@ -67,7 +120,7 @@ class GroqVisionProvider(
             )
 
             // Include recent text history before the multimodal turn
-            val normalizedHistory = normalizeContextMessages(history, maxMessages = 6)
+            val normalizedHistory = normalizeContextMessages(history, budget = budget)
             normalizedHistory.forEach { msg ->
                 put(
                     JSONObject().apply {
@@ -84,7 +137,7 @@ class GroqVisionProvider(
                     put(
                         JSONObject().apply {
                             put("type", "text")
-                            put("text", prompt.ifBlank { "Describe and analyze this image in detail." })
+                            put("text", trimmedPrompt.ifBlank { "Describe and analyze this image in detail." })
                         }
                     )
                     put(
@@ -107,7 +160,7 @@ class GroqVisionProvider(
                 put(
                     JSONObject().apply {
                         put("role", "user")
-                        put("content", prompt)
+                        put("content", trimmedPrompt)
                     }
                 )
             }
@@ -130,10 +183,23 @@ class GroqVisionProvider(
 
         Log.d(TAG, "Starting Groq Vision stream ($VISION_MODEL) with image=${!attachedImageBase64.isNullOrBlank()}")
         val call = client.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null && !call.isCanceled()) {
+                call.cancel()
+            }
+        }
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val err = extractError(response.body?.string())
+                    if (response.code == 413) {
+                        throw UniversalAiApiException(
+                            httpCode = 413,
+                            isFallbackEligible = true,
+                            userFriendlyMessage = "Request Too Large (413): This prompt or image exceeded Groq's payload limit. Try shortening your message or starting a new chat, then tap Retry."
+                        )
+                    }
                     throw IOException(
                         "Groq Vision API error (${response.code})${if (err.isNotBlank()) ": $err" else ""}"
                     )
@@ -159,11 +225,12 @@ class GroqVisionProvider(
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             if (!call.isCanceled()) {
                 call.cancel()
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun extractDelta(rawJson: String): String = runCatching {
         val root = JSONObject(rawJson)
@@ -184,11 +251,12 @@ class GroqVisionProvider(
         private const val VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        private fun defaultClient(): OkHttpClient =
+            com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+                connectTimeoutSeconds = 15L,
+                writeTimeoutSeconds = 20L,
+                readTimeoutSeconds = 60L,
+                retryOnConnectionFailure = true
+            ).build()
     }
 }

@@ -13,6 +13,7 @@ import com.pikaa.ai.domain.model.ResponseStyle
 import com.pikaa.ai.domain.model.WebSearchResponse
 import com.pikaa.ai.domain.model.WebSearchResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +45,7 @@ class CustomBackendProvider(
 ) : AiProvider {
 
     override val providerId: String = "custom_backend"
-    override val displayName: String = "Pikaa Server · Live"
+    override val displayName: String = "Novexa Server · Live"
 
     private val normalizedBaseUrl: String = baseUrl.trim().trimEnd('/')
 
@@ -61,13 +62,64 @@ class CustomBackendProvider(
         customInstructions: String,
         attachedImageBase64: String?
     ): Flow<String> = flow {
+        val initialBudget = if (!attachedImageBase64.isNullOrBlank()) ContextBudget.COMPACT else ContextBudget.DEFAULT
+        var emittedAny = false
+        try {
+            streamOnce(
+                prompt = prompt,
+                history = history,
+                responseStyle = responseStyle,
+                language = language,
+                persona = persona,
+                customInstructions = customInstructions,
+                attachedImageBase64 = attachedImageBase64,
+                budget = initialBudget
+            ).collect { chunk ->
+                if (chunk.isNotEmpty()) {
+                    emittedAny = true
+                    emit(chunk)
+                }
+            }
+        } catch (err: UniversalAiApiException) {
+            if (err.httpCode == 413 && !emittedAny) {
+                Log.w(TAG, "Backend returned HTTP 413; retrying once with minimal context budget.")
+                streamOnce(
+                    prompt = prompt,
+                    history = history,
+                    responseStyle = responseStyle,
+                    language = language,
+                    persona = persona,
+                    customInstructions = customInstructions,
+                    attachedImageBase64 = attachedImageBase64,
+                    budget = ContextBudget.MINIMAL_413_RETRY
+                ).collect { chunk ->
+                    if (chunk.isNotEmpty()) emit(chunk)
+                }
+            } else {
+                throw err
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun streamOnce(
+        prompt: String,
+        history: List<ChatMessage>,
+        responseStyle: ResponseStyle,
+        language: AppLanguage,
+        persona: AiPersona,
+        customInstructions: String,
+        attachedImageBase64: String?,
+        budget: ContextBudget
+    ): Flow<String> = flow {
         val endpoint = "$normalizedBaseUrl/chat"
-        val normalizedHistory = normalizeContextMessages(history, maxMessages = 10)
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalizedHistory = normalizeContextMessages(history, budget = budget)
         val systemInstruction = buildSystemInstructionText(
             responseStyle = responseStyle,
             language = language,
             persona = persona,
-            customInstructions = customInstructions
+            customInstructions = customInstructions,
+            maxChars = budget.maxSystemChars
         )
 
         val historyArray = JSONArray().apply {
@@ -101,14 +153,14 @@ class CustomBackendProvider(
             put(
                 JSONObject().apply {
                     put("role", "user")
-                    put("content", prompt)
+                    put("content", trimmedPrompt)
                 }
             )
         }
 
         val payload = JSONObject().apply {
             put("messages", messagesArray)
-            put("prompt", prompt)
+            put("prompt", trimmedPrompt)
             put("history", historyArray)
             put("response_style", responseStyle.name.lowercase())
             put("language", language.code)
@@ -127,10 +179,23 @@ class CustomBackendProvider(
 
         Log.d(TAG, "Starting SSE stream to $endpoint with ${normalizedHistory.size} context turns")
         val call = client.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null && !call.isCanceled()) {
+                call.cancel()
+            }
+        }
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorBody = response.body?.string()?.take(240).orEmpty()
+                    if (response.code == 413) {
+                        throw UniversalAiApiException(
+                            httpCode = 413,
+                            isFallbackEligible = true,
+                            userFriendlyMessage = "Request Too Large (413): This prompt or conversation exceeded the server's payload limit. Try shortening your message or starting a new chat, then tap Retry."
+                        )
+                    }
                     throw IOException(
                         "Backend error (${response.code})${if (errorBody.isNotBlank()) ": $errorBody" else ""}"
                     )
@@ -162,11 +227,12 @@ class CustomBackendProvider(
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             if (!call.isCanceled()) {
                 call.cancel()
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     suspend fun searchWeb(query: String, maxResults: Int = 5): Result<WebSearchResponse> =
         withContext(Dispatchers.IO) {
@@ -208,7 +274,7 @@ class CustomBackendProvider(
                     WebSearchResponse(
                         query = root.optString("query", cleanQuery),
                         results = parsed.take(maxResults),
-                        providerName = root.optString("provider", "Pikaa Server Search")
+                        providerName = root.optString("provider", "Novexa Server Search")
                     )
                 }
             }
@@ -261,11 +327,15 @@ class CustomBackendProvider(
                 }
                 val cleaned = returnedBase64.substringAfter("base64,", returnedBase64)
                 val bytes = Base64.decode(cleaned, Base64.DEFAULT)
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bitmap = ImageVisionProcessor.decodeSampledBitmapFromBytes(bytes, maxDimension = 1536)
                     ?: throw IOException("Backend returned invalid image bytes.")
-                val normalizedJpeg = ImageVisionProcessor.bitmapToBase64Jpeg(bitmap, quality = 92)
+                val normalizedJpeg = try {
+                    ImageVisionProcessor.bitmapToBase64Jpeg(bitmap, quality = 92)
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
                 val enhancedPrompt = json.optString("enhanced_prompt", prompt)
-                val providerName = json.optString("provider", "Pikaa Server Image")
+                val providerName = json.optString("provider", "Novexa Server Image")
                 Triple(normalizedJpeg, enhancedPrompt, providerName)
             }
         }
@@ -328,11 +398,12 @@ class CustomBackendProvider(
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        private fun defaultClient(): OkHttpClient =
+            com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+                connectTimeoutSeconds = 15L,
+                writeTimeoutSeconds = 20L,
+                readTimeoutSeconds = 60L,
+                retryOnConnectionFailure = true
+            ).build()
     }
 }

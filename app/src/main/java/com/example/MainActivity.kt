@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -10,6 +11,9 @@ import androidx.activity.enableEdgeToEdge
 import com.pikaa.ai.PikaaApp
 import com.pikaa.ai.PikaaContainer
 import com.pikaa.ai.data.ai.configureAppCheck
+import com.pikaa.ai.data.network.SharedHttpClient
+import com.pikaa.ai.data.vision.ImageVisionProcessor
+import com.pikaa.ai.navigation.PikaaLaunchRequest
 import com.pikaa.ai.navigation.PikaaRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,10 +21,10 @@ import kotlinx.coroutines.flow.asStateFlow
 class MainActivity : ComponentActivity() {
 
     private val container: PikaaContainer by lazy {
-        PikaaContainer(applicationContext)
+        PikaaContainer.getInstance(applicationContext)
     }
 
-    private val pendingShortcutAction = MutableStateFlow<String?>(null)
+    private val pendingLaunchRequest = MutableStateFlow<PikaaLaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,13 +38,13 @@ class MainActivity : ComponentActivity() {
         // STEP 1c: Capture any Android App Shortcut action from launch intent.
         captureShortcutAction(intent)
 
-        // STEP 2: Enable edge-to-edge and render Pikaa AI Compose UI.
+        // STEP 2: Enable edge-to-edge and render Novexa Compose UI.
         applySystemBars(isDark = true)
         setContent {
             PikaaApp(
                 container = container,
-                shortcutActionFlow = pendingShortcutAction.asStateFlow(),
-                onShortcutHandled = { pendingShortcutAction.value = null },
+                launchRequestFlow = pendingLaunchRequest.asStateFlow(),
+                onLaunchRequestHandled = { pendingLaunchRequest.value = null },
                 onDarkThemeChanged = { isDark ->
                     applySystemBars(isDark = isDark)
                 }
@@ -55,13 +59,36 @@ class MainActivity : ComponentActivity() {
         captureShortcutAction(intent)
     }
 
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                ImageVisionProcessor.clearBitmapCache()
+                SharedHttpClient.evictIdleConnections()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                ImageVisionProcessor.trimBitmapCache(fractionToKeep = 0.25f)
+            }
+        }
+    }
+
     private fun captureShortcutAction(intent: Intent?) {
         val action = intent?.action ?: return
         if (action == PikaaRoute.SHORTCUT_NEW_CHAT ||
             action == PikaaRoute.SHORTCUT_VOICE_ASSISTANT ||
-            action == PikaaRoute.SHORTCUT_STUDY_HELPER
+            action == PikaaRoute.SHORTCUT_STUDY_HELPER ||
+            action == PikaaRoute.ACTION_OPEN_NOTIFICATIONS
         ) {
-            pendingShortcutAction.value = action
+            val targetRoute = if (action == PikaaRoute.ACTION_OPEN_NOTIFICATIONS) {
+                intent.getStringExtra(PikaaRoute.EXTRA_NOTIFICATION_TARGET_ROUTE)
+            } else {
+                null
+            }
+            pendingLaunchRequest.value = PikaaLaunchRequest(
+                action = action,
+                targetRoute = targetRoute
+            )
         }
     }
 

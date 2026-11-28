@@ -10,7 +10,10 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import com.pikaa.ai.domain.model.AppLanguage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -78,6 +81,7 @@ class FollowUpAndResearchService {
                     .take(3)
             }
         }.getOrElse { err ->
+            if (err is CancellationException) throw err
             Log.w(TAG, "Follow-up generation skipped: ${err.message}")
             emptyList()
         }
@@ -128,9 +132,11 @@ class FollowUpAndResearchService {
                     .take(3)
             }
         }.getOrElse { err ->
+            if (err is CancellationException) throw err
             Log.w(TAG, "Research decomposition fallback triggered: ${err.message}")
             emptyList()
         }
+        currentCoroutineContext().ensureActive()
 
         if (decomposed.size >= 2) {
             decomposed

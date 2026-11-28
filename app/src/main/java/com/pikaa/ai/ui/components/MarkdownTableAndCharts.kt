@@ -44,12 +44,24 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +103,54 @@ private val ChartNeonPalette = listOf(
     Color(0xFF60A5FA),
     Color(0xFFFB7185)
 )
+
+// Color-blind-friendly high-contrast palette (Okabe-Ito inspired) for High Contrast Mode
+private val ChartHighContrastPalette = listOf(
+    Color(0xFF8BE2FF),
+    Color(0xFFFFD166),
+    Color(0xFFA8AEFF),
+    Color(0xFF5CE1B8),
+    Color(0xFFFF8FAB),
+    Color(0xFFFFA94D),
+    Color(0xFFD0BFFF),
+    Color(0xFFFFFFFF)
+)
+
+/**
+ * Generates a concise, human-readable spoken summary of any [ChartBlockData]
+ * for TalkBack / screen readers and accessibility assertions.
+ */
+fun buildAccessibleChartSummary(chart: ChartBlockData): String {
+    val kindLabel = when (chart.kind) {
+        ChartKind.BAR -> "Bar chart"
+        ChartKind.LINE -> "Line chart"
+        ChartKind.PIE -> "Pie chart"
+    }
+    val unitPart = chart.unit?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+    if (chart.points.isEmpty()) return "$kindLabel: ${chart.title}$unitPart. No data points."
+
+    val highest = chart.points.maxByOrNull { it.value }
+    val lowest = chart.points.minByOrNull { it.value }
+    val totalPositive = chart.points.sumOf { max(0f, it.value).toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
+
+    val valuesSummary = chart.points.joinToString(", ") { pt ->
+        if (chart.kind == ChartKind.PIE) {
+            val pct = ((max(0f, pt.value) / totalPositive) * 100f).toInt()
+            "${pt.label}: ${formatCompactNumber(pt.value)} ($pct%)"
+        } else {
+            "${pt.label}: ${formatCompactNumber(pt.value)}"
+        }
+    }
+
+    return buildString {
+        append("$kindLabel: ${chart.title}$unitPart. ${chart.points.size} data points. ")
+        if (highest != null && lowest != null) {
+            append("Highest: ${highest.label} at ${formatCompactNumber(highest.value)}. ")
+            append("Lowest: ${lowest.label} at ${formatCompactNumber(lowest.value)}. ")
+        }
+        append("Values: $valuesSummary.")
+    }
+}
 
 /**
  * Attempts to parse a fenced code block (```chart, ```pikaa-chart, ```bar, ```line, ```pie, or ```json
@@ -196,12 +256,18 @@ fun LiquidGlassMarkdownTable(
     val shape = RoundedCornerShape(16.dp)
     val columnCount = table.headers.size.coerceAtLeast(1)
 
+    val tableSummary = remember(table) {
+        val headerList = table.headers.joinToString(", ") { stripBasicMarkdown(it) }
+        "Data table with $columnCount columns and ${table.rows.size} rows. Columns: $headerList."
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(glass.codeSurface)
             .border(BorderStroke(1.dp, glass.glassBorderTopLeft), shape)
+            .semantics { contentDescription = tableSummary }
             .testTag("markdown_table_card")
     ) {
         Box(
@@ -269,14 +335,21 @@ fun LiquidGlassMarkdownTable(
                     ) {
                         for (colIdx in 0 until columnCount) {
                             val cellText = rowCells.getOrNull(colIdx).orEmpty()
+                            val columnTitle = table.headers.getOrNull(colIdx)?.let { stripBasicMarkdown(it) }.orEmpty()
+                            val cleanCell = stripBasicMarkdown(cellText)
                             Box(
                                 modifier = Modifier
                                     .widthIn(min = 104.dp, max = 210.dp)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        if (columnTitle.isNotBlank()) {
+                                            contentDescription = "$columnTitle: $cleanCell"
+                                        }
+                                    },
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
-                                    text = stripBasicMarkdown(cellText),
+                                    text = cleanCell,
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         lineHeight = 18.sp
                                     ),
@@ -313,12 +386,17 @@ fun LiquidGlassChartCard(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
+    val accessibility = LocalAccessibilityConfig.current
+    val palette = if (accessibility.highContrast) ChartHighContrastPalette else ChartNeonPalette
     val shape = RoundedCornerShape(18.dp)
     val icon = when (chart.kind) {
         ChartKind.BAR -> Icons.Outlined.BarChart
         ChartKind.LINE -> Icons.Outlined.ShowChart
         ChartKind.PIE -> Icons.Outlined.PieChart
     }
+    var showDataTable by remember(chart) { mutableStateOf(false) }
+    val chartSummary = remember(chart) { buildAccessibleChartSummary(chart) }
+    val borderWidth = if (accessibility.highContrast) 1.5.dp else 1.dp
 
     Column(
         modifier = modifier
@@ -329,8 +407,9 @@ fun LiquidGlassChartCard(
                     listOf(glass.glassStrongFillTop.copy(alpha = 0.85f), glass.codeSurface)
                 )
             )
-            .border(BorderStroke(1.dp, glass.glassBorderTopLeft), shape)
+            .border(BorderStroke(borderWidth, glass.glassBorderTopLeft), shape)
             .padding(14.dp)
+            .accessibleTraversalGroup()
             .testTag("markdown_chart_${chart.kind.name.lowercase(Locale.ROOT)}"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -357,7 +436,8 @@ fun LiquidGlassChartCard(
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
                     )
                     if (!chart.unit.isNullOrBlank()) {
                         Text(
@@ -384,17 +464,83 @@ fun LiquidGlassChartCard(
             }
         }
 
-        // Dynamic Canvas Chart Body
+        // Dynamic Canvas Chart Body with TalkBack full spoken summary
         when (chart.kind) {
-            ChartKind.BAR -> LiquidGlassBarChart(chart = chart)
-            ChartKind.LINE -> LiquidGlassLineChart(chart = chart)
-            ChartKind.PIE -> LiquidGlassPieChart(chart = chart)
+            ChartKind.BAR -> LiquidGlassBarChart(chart = chart, palette = palette, chartSummary = chartSummary)
+            ChartKind.LINE -> LiquidGlassLineChart(chart = chart, chartSummary = chartSummary)
+            ChartKind.PIE -> LiquidGlassPieChart(chart = chart, palette = palette, chartSummary = chartSummary)
+        }
+
+        // Accessible Data Table Toggle for screen readers & low-vision inspection
+        val toggleLabel = stringResource(
+            if (showDataTable) R.string.chart_hide_data_table else R.string.chart_view_data_table
+        )
+        val toggleShape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(toggleShape)
+                .background(glass.glassFillTop.copy(alpha = 0.7f))
+                .border(BorderStroke(1.dp, glass.glassBorderTopLeft), toggleShape)
+                .accessibleFocusRing(shape = toggleShape)
+                .accessibleExpandable(showDataTable)
+                .clickable(role = Role.Button) { showDataTable = !showDataTable }
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("chart_data_table_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.TableChart,
+                contentDescription = null,
+                tint = glass.accentCyan,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = toggleLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        if (showDataTable) {
+            val totalPositive = remember(chart.points) {
+                chart.points.sumOf { max(0f, it.value).toDouble() }.toFloat().takeIf { it > 0f } ?: 1f
+            }
+            val valueHeader = chart.unit?.takeIf { it.isNotBlank() }?.let { "Value ($it)" }
+                ?: stringResource(R.string.chart_table_col_value)
+            val tableData = remember(chart, valueHeader) {
+                if (chart.kind == ChartKind.PIE) {
+                    MarkdownTableData(
+                        headers = listOf("Category", valueHeader, "Share"),
+                        rows = chart.points.map { pt ->
+                            val pct = ((max(0f, pt.value) / totalPositive) * 100f).toInt()
+                            listOf(pt.label, formatCompactNumber(pt.value), "$pct%")
+                        }
+                    )
+                } else {
+                    MarkdownTableData(
+                        headers = listOf("Category", valueHeader),
+                        rows = chart.points.map { pt ->
+                            listOf(pt.label, formatCompactNumber(pt.value))
+                        }
+                    )
+                }
+            }
+            LiquidGlassMarkdownTable(
+                table = tableData,
+                textColor = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
 @Composable
-private fun LiquidGlassBarChart(chart: ChartBlockData) {
+private fun LiquidGlassBarChart(
+    chart: ChartBlockData,
+    palette: List<Color>,
+    chartSummary: String
+) {
     val glass = LocalPikaaGlass.current
     val maxVal = remember(chart.points) {
         chart.points.maxOfOrNull { max(0f, it.value) }?.takeIf { it > 0f } ?: 1f
@@ -422,6 +568,7 @@ private fun LiquidGlassBarChart(chart: ChartBlockData) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(152.dp)
+                .semantics { contentDescription = chartSummary }
         ) {
             val w = size.width
             val h = size.height
@@ -448,7 +595,7 @@ private fun LiquidGlassBarChart(chart: ChartBlockData) {
                 val barHeight = max(4.dp.toPx(), (h - 6.dp.toPx()) * ratio)
                 val left = slotWidth * idx + (slotWidth - barWidth) / 2f
                 val top = h - barHeight
-                val accent = ChartNeonPalette[idx % ChartNeonPalette.size]
+                val accent = palette[idx % palette.size]
 
                 drawRoundRect(
                     brush = Brush.verticalGradient(
@@ -486,7 +633,10 @@ private fun LiquidGlassBarChart(chart: ChartBlockData) {
 }
 
 @Composable
-private fun LiquidGlassLineChart(chart: ChartBlockData) {
+private fun LiquidGlassLineChart(
+    chart: ChartBlockData,
+    chartSummary: String
+) {
     val glass = LocalPikaaGlass.current
     val primary = MaterialTheme.colorScheme.primary
     val minVal = remember(chart.points) { chart.points.minOfOrNull { it.value } ?: 0f }
@@ -514,6 +664,7 @@ private fun LiquidGlassLineChart(chart: ChartBlockData) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(156.dp)
+                .semantics { contentDescription = chartSummary }
         ) {
             val w = size.width
             val h = size.height
@@ -630,7 +781,11 @@ private fun LiquidGlassLineChart(chart: ChartBlockData) {
 }
 
 @Composable
-private fun LiquidGlassPieChart(chart: ChartBlockData) {
+private fun LiquidGlassPieChart(
+    chart: ChartBlockData,
+    palette: List<Color>,
+    chartSummary: String
+) {
     val glass = LocalPikaaGlass.current
     val positivePoints = remember(chart.points) {
         chart.points.map { it.copy(value = max(0f, it.value)) }
@@ -645,7 +800,9 @@ private fun LiquidGlassPieChart(chart: ChartBlockData) {
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
-            modifier = Modifier.size(136.dp),
+            modifier = Modifier
+                .size(136.dp)
+                .semantics(mergeDescendants = true) { contentDescription = chartSummary },
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -662,7 +819,7 @@ private fun LiquidGlassPieChart(chart: ChartBlockData) {
                 positivePoints.forEachIndexed { idx, pt ->
                     val sweep = (pt.value / total) * 360f
                     if (sweep > 0.5f) {
-                        val color = ChartNeonPalette[idx % ChartNeonPalette.size]
+                        val color = palette[idx % palette.size]
                         drawArc(
                             color = color,
                             startAngle = startAngle,
@@ -698,9 +855,13 @@ private fun LiquidGlassPieChart(chart: ChartBlockData) {
         ) {
             positivePoints.forEachIndexed { idx, pt ->
                 val pct = ((pt.value / total) * 100f).toInt()
-                val sliceColor = ChartNeonPalette[idx % ChartNeonPalette.size]
+                val sliceColor = palette[idx % palette.size]
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${pt.label}: ${formatCompactNumber(pt.value)}, $pct percent"
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

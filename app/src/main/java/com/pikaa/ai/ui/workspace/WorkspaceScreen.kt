@@ -120,6 +120,9 @@ import com.pikaa.ai.domain.model.WorkspaceItem
 import com.pikaa.ai.domain.model.WorkspaceItemType
 import com.pikaa.ai.ui.components.LiquidGlassCard
 import com.pikaa.ai.ui.components.MarkdownMessageContent
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,7 +193,7 @@ fun WorkspaceScreen(
     fun copyActiveItemToClipboard() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(
-            ClipData.newPlainText(uiState.editorTitle.ifBlank { "Pikaa Workspace" }, uiState.editorContent)
+            ClipData.newPlainText(uiState.editorTitle.ifBlank { "Novexa Workspace" }, uiState.editorContent)
         )
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -460,7 +463,8 @@ private fun WorkspaceBrowserPane(
                     Text(
                         text = stringResource(R.string.workspace_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.accessibleHeading()
                     )
                     Text(
                         text = "${uiState.allItems.size} items · ${uiState.folders.size} project folders",
@@ -534,7 +538,7 @@ private fun WorkspaceBrowserPane(
                     IconButton(onClick = { onSearchQueryChanged("") }) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.cd_clear_search),
                             tint = glass.subtleText
                         )
                     }
@@ -559,7 +563,8 @@ private fun WorkspaceBrowserPane(
                 Text(
                     text = stringResource(R.string.workspace_folders_header),
                     style = MaterialTheme.typography.labelSmall,
-                    color = glass.accentCyan
+                    color = glass.accentCyan,
+                    modifier = Modifier.accessibleHeading()
                 )
                 if (uiState.selectedFolderId != null) {
                     uiState.folders.firstOrNull { it.id == uiState.selectedFolderId }?.let { activeFolder ->
@@ -715,7 +720,7 @@ private fun WorkspaceItemCard(
 ) {
     val glass = LocalPikaaGlass.current
     val timeStr = remember(item.updatedAt) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(item.updatedAt))
+        com.pikaa.ai.ui.components.FastDateFormatter.format("MMM d, HH:mm", item.updatedAt)
     }
 
     LiquidGlassCard(
@@ -777,35 +782,41 @@ private fun WorkspaceItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onTogglePin,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(CircleShape)
                     ) {
                         Icon(
                             imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = "Pin item",
+                            contentDescription = if (item.isPinned) "Unpin item" else "Pin item",
                             tint = if (item.isPinned) glass.accentCyan else glass.subtleText,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onToggleFavorite,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(CircleShape)
                     ) {
                         Icon(
                             imageVector = if (item.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "Favorite item",
+                            contentDescription = if (item.isFavorite) "Remove from favorites" else "Favorite item",
                             tint = if (item.isFavorite) Color(0xFFFBBF24) else glass.subtleText,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Delete item",
                             tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -906,7 +917,7 @@ private fun WorkspaceEditorPane(
                         shape = CircleShape,
                         onClick = onCloseEditor,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("workspace_editor_back_button")
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1166,6 +1177,7 @@ private fun WorkspaceEditorPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .accessibleLiveStatus(assertive = isErr)
                     .clip(RoundedCornerShape(14.dp))
                     .background(bannerColor.copy(alpha = 0.14f))
                     .border(BorderStroke(1.dp, bannerColor.copy(alpha = 0.45f)), RoundedCornerShape(14.dp))
@@ -1187,13 +1199,15 @@ private fun WorkspaceEditorPane(
                 )
                 IconButton(
                     onClick = onDismissAiBanner,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .accessibleFocusRing(CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.cd_dismiss),
                         tint = glass.subtleText,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

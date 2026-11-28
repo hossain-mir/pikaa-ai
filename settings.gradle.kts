@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Pikaa AI"
+rootProject.name = "Novexa"
 
 include(":app")

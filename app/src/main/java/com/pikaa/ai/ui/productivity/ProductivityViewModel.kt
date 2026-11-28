@@ -4,11 +4,14 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.UserPreferencesRepository
+import com.pikaa.ai.data.repository.IntelligentNotificationsRepository
 import com.pikaa.ai.data.repository.ProductivityAndMemoryRepository
 import com.pikaa.ai.domain.model.LocalReminder
 import com.pikaa.ai.domain.model.NoteItem
+import com.pikaa.ai.domain.model.NotificationRepeatCadence
 import com.pikaa.ai.domain.model.PlannerEvent
 import com.pikaa.ai.domain.model.ProductivityTab
 import com.pikaa.ai.domain.model.TodoItem
@@ -62,6 +65,7 @@ private fun todayDateKey(): String =
 @OptIn(FlowPreview::class)
 class ProductivityViewModel(
     private val repository: ProductivityAndMemoryRepository,
+    private val notificationsRepository: IntelligentNotificationsRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val networkMonitor: NetworkMonitor,
     initialTab: ProductivityTab = ProductivityTab.NOTES
@@ -115,9 +119,19 @@ class ProductivityViewModel(
     }
 
     // To-Do List
-    fun addTodo(title: String, notes: String, priority: TodoPriority) {
+    fun addTodo(
+        title: String,
+        notes: String,
+        priority: TodoPriority,
+        dueDateMillis: Long? = null
+    ) {
         viewModelScope.launch {
-            repository.addTodo(title = title, notes = notes, priority = priority)
+            repository.addTodo(
+                title = title,
+                notes = notes,
+                priority = priority,
+                dueDateMillis = dueDateMillis
+            )
         }
     }
 
@@ -130,6 +144,35 @@ class ProductivityViewModel(
     fun deleteTodo(todoId: String) {
         viewModelScope.launch {
             repository.deleteTodo(todoId)
+        }
+    }
+
+    fun scheduleTaskDeadlineAlert(
+        todo: TodoItem,
+        delayMinutes: Int = 60,
+        onScheduled: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val triggerAt = todo.dueDateMillis?.takeIf { it > System.currentTimeMillis() + 60_000L }
+                ?: (System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L)
+            notificationsRepository.scheduleTaskDeadlineAlert(todo, triggerAt)
+            onScheduled()
+        }
+    }
+
+    fun scheduleStudyEventAlert(
+        event: PlannerEvent,
+        delayMinutes: Int = 30,
+        onScheduled: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val triggerAt = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
+            notificationsRepository.scheduleStudyEventAlert(
+                event = event,
+                triggerAtMillis = triggerAt,
+                repeatCadence = NotificationRepeatCadence.ONCE
+            )
+            onScheduled()
         }
     }
 
@@ -228,6 +271,7 @@ class ProductivityViewModel(
                         language = prefs.language
                     )
                         .timeout(60_000L.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
                             buffer.append(chunk)
                             internalState.update { it.copy(templateOutput = buffer.toString()) }
@@ -273,6 +317,7 @@ class ProductivityViewModel(
     companion object {
         fun factory(
             repository: ProductivityAndMemoryRepository,
+            notificationsRepository: IntelligentNotificationsRepository,
             preferencesRepository: UserPreferencesRepository,
             networkMonitor: NetworkMonitor,
             initialTab: ProductivityTab = ProductivityTab.NOTES
@@ -281,6 +326,7 @@ class ProductivityViewModel(
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return ProductivityViewModel(
                     repository = repository,
+                    notificationsRepository = notificationsRepository,
                     preferencesRepository = preferencesRepository,
                     networkMonitor = networkMonitor,
                     initialTab = initialTab

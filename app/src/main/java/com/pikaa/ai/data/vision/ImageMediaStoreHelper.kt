@@ -23,7 +23,7 @@ object ImageMediaStoreHelper {
     suspend fun saveBase64ImageToGallery(
         context: Context,
         imageBase64: String,
-        filePrefix: String = "pikaa_ai"
+        filePrefix: String = "novexa"
     ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
             val bitmap = ImageVisionProcessor.base64ToBitmap(imageBase64)
@@ -43,7 +43,7 @@ object ImageMediaStoreHelper {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(
                         MediaStore.Images.Media.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_PICTURES}/PikaaAI"
+                        "${Environment.DIRECTORY_PICTURES}/Novexa"
                     )
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
@@ -75,7 +75,7 @@ object ImageMediaStoreHelper {
     suspend fun shareBase64Image(
         context: Context,
         imageBase64: String,
-        caption: String = "Created with Pikaa AI"
+        caption: String = "Created with Novexa"
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val bitmap = ImageVisionProcessor.base64ToBitmap(imageBase64)
@@ -90,7 +90,7 @@ object ImageMediaStoreHelper {
                 ?.drop(8)
                 ?.forEach { runCatching { it.delete() } }
 
-            val outFile = File(shareDir, "pikaa_share_${System.currentTimeMillis()}.jpg")
+            val outFile = File(shareDir, "novexa_share_${System.currentTimeMillis()}.jpg")
             FileOutputStream(outFile).use { stream ->
                 val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)
                 if (!ok) throw IllegalStateException("Failed to prepare image file for sharing.")
@@ -105,7 +105,7 @@ object ImageMediaStoreHelper {
                 putExtra(Intent.EXTRA_TEXT, caption)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(shareIntent, "Share Pikaa AI Image").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share Novexa Image").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             withContext(Dispatchers.Main) {

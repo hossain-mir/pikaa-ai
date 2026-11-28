@@ -81,6 +81,10 @@ import com.pikaa.ai.domain.model.ProductivityTab
 import com.pikaa.ai.domain.model.StudyHubTab
 import com.pikaa.ai.domain.model.ToolHistoryEntry
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -184,7 +188,8 @@ fun AiToolsHubScreen(
                                 Text(
                                     text = stringResource(R.string.tools_hub_title),
                                     style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.accessibleHeading()
                                 )
                             }
                             Text(
@@ -232,7 +237,9 @@ fun AiToolsHubScreen(
                             shape = RoundedCornerShape(14.dp),
                             accentBorder = true,
                             contentPadding = 12.dp,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .accessibleLiveStatus()
                         ) {
                             Text(
                                 text = uiState.statusBanner.orEmpty(),
@@ -273,7 +280,12 @@ fun AiToolsHubScreen(
                                 Box(
                                     modifier = Modifier
                                         .testTag("tools_cat_${category.name.lowercase()}")
-                                        .minimumInteractiveComponentSize()
+                                        .accessibleSelectable(
+                                            selected = selected,
+                                            label = category.label,
+                                            itemRole = Role.Tab
+                                        )
+                                        .accessibleFocusRing(chipShape)
                                         .clip(chipShape)
                                         .background(
                                             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
@@ -633,7 +645,12 @@ private fun ToolsSectionToggleBar(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tools_section_${tab.name.lowercase()}")
-                        .minimumInteractiveComponentSize()
+                        .accessibleSelectable(
+                            selected = isSelected,
+                            label = label,
+                            itemRole = Role.Tab
+                        )
+                        .accessibleFocusRing(RoundedCornerShape(14.dp))
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (isSelected) glass.navActivePill else Color.Transparent
@@ -865,7 +882,7 @@ private fun ToolHistoryCard(
     val spec = remember(entry.toolId) { com.pikaa.ai.domain.model.AiToolCatalog.byId(entry.toolId) }
     val accent = remember(spec.accentHex) { parseToolAccentColor(spec.accentHex) }
     val timeLabel = remember(entry.createdAt) {
-        SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()).format(Date(entry.createdAt))
+        com.pikaa.ai.ui.components.FastDateFormatter.format("MMM d · h:mm a", entry.createdAt)
     }
 
     LiquidGlassCard(

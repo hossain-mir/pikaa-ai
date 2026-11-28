@@ -765,7 +765,7 @@ internal fun PromptEditorSheet(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "tool_chat_default") {
                     EditorChip(
-                        label = "Pikaa Chat",
+                        label = "Novexa Chat",
                         selected = state.recommendedToolId == null,
                         onClick = { onUpdate { it.copy(recommendedToolId = null) } },
                         testTag = "editor_tool_chat"

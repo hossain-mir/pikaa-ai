@@ -30,10 +30,10 @@ interface WebSearchService {
  */
 class LiveWebSearchService(
     private val customBackendProvider: com.pikaa.ai.data.ai.CustomBackendProvider? = null,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .build()
+    private val httpClient: OkHttpClient = com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+        connectTimeoutSeconds = 10L,
+        readTimeoutSeconds = 12L
+    ).build()
 ) : WebSearchService {
 
     override val providerName: String = "Live Web Search"
@@ -92,7 +92,7 @@ class LiveWebSearchService(
         val url = "https://api.duckduckgo.com/?q=$encoded&format=json&no_html=1&skip_disambig=1"
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "PikaaAI-Android/1.0")
+            .header("User-Agent", "Novexa-Android/1.0")
             .get()
             .build()
 
@@ -144,7 +144,7 @@ class LiveWebSearchService(
         val url = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&srlimit=$limit&format=json&utf8=1"
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "PikaaAI-Android/1.0")
+            .header("User-Agent", "Novexa-Android/1.0")
             .get()
             .build()
 

@@ -16,7 +16,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "conversations")
+@Entity(
+    tableName = "conversations",
+    indices = [
+        Index(value = ["updatedAt"]),
+        Index(value = ["isPinned", "updatedAt"]),
+        Index(value = ["category"])
+    ]
+)
 data class ConversationEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -39,7 +46,11 @@ data class ConversationEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["conversationId"])]
+    indices = [
+        Index(value = ["conversationId"]),
+        Index(value = ["timestamp"]),
+        Index(value = ["conversationId", "timestamp"])
+    ]
 )
 data class ChatMessageEntity(
     @PrimaryKey val id: String,
@@ -51,7 +62,10 @@ data class ChatMessageEntity(
     val attachedImageBase64: String? = null
 )
 
-@Entity(tableName = "saved_files")
+@Entity(
+    tableName = "saved_files",
+    indices = [Index(value = ["createdAt"])]
+)
 data class SavedFileEntity(
     @PrimaryKey val id: String,
     val fileName: String,
@@ -63,7 +77,10 @@ data class SavedFileEntity(
     val createdAt: Long
 )
 
-@Entity(tableName = "memory_facts")
+@Entity(
+    tableName = "memory_facts",
+    indices = [Index(value = ["updatedAt"])]
+)
 data class MemoryFactEntity(
     @PrimaryKey val id: String,
     val content: String,
@@ -77,7 +94,10 @@ data class MemoryFactEntity(
     val lastAccessedAt: Long = createdAt
 )
 
-@Entity(tableName = "notes")
+@Entity(
+    tableName = "notes",
+    indices = [Index(value = ["updatedAt"])]
+)
 data class NoteEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -87,7 +107,10 @@ data class NoteEntity(
     val updatedAt: Long
 )
 
-@Entity(tableName = "todo_items")
+@Entity(
+    tableName = "todo_items",
+    indices = [Index(value = ["isCompleted", "createdAt"])]
+)
 data class TodoItemEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -152,7 +175,11 @@ data class WorkspaceFolderEntity(
 
 @Entity(
     tableName = "workspace_items",
-    indices = [Index(value = ["folderId"]), Index(value = ["itemType"])]
+    indices = [
+        Index(value = ["folderId"]),
+        Index(value = ["itemType"]),
+        Index(value = ["updatedAt"])
+    ]
 )
 data class WorkspaceItemEntity(
     @PrimaryKey val id: String,
@@ -220,6 +247,76 @@ data class PromptTemplateEntity(
     val usageCount: Int,
     val createdAt: Long,
     val updatedAt: Long
+)
+
+@Entity(
+    tableName = "smart_notification_rules",
+    indices = [
+        Index(value = ["category"]),
+        Index(value = ["isEnabled"]),
+        Index(value = ["scheduledAtMillis"])
+    ]
+)
+data class SmartNotificationRuleEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val title: String,
+    val message: String,
+    val aiPrompt: String,
+    val linkedEntityId: String?,
+    val linkedEntityType: String?,
+    val scheduledAtMillis: Long,
+    val repeatCadence: String,
+    val isEnabled: Boolean,
+    val workRequestId: String?,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "notification_history",
+    indices = [
+        Index(value = ["category"]),
+        Index(value = ["isRead"]),
+        Index(value = ["createdAt"])
+    ]
+)
+data class NotificationHistoryEntity(
+    @PrimaryKey val id: String,
+    val ruleId: String?,
+    val category: String,
+    val title: String,
+    val body: String,
+    val status: String,
+    val isRead: Boolean,
+    val actionTargetRoute: String?,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "recent_searches",
+    indices = [
+        Index(value = ["lastSearchedAt"]),
+        Index(value = ["normalizedQuery"], unique = true)
+    ]
+)
+data class RecentSearchEntity(
+    @PrimaryKey val id: String,
+    val query: String,
+    val normalizedQuery: String,
+    val scopeHint: String?,
+    val resultCount: Int,
+    val lastSearchedAt: Long
+)
+
+data class MessageSearchRow(
+    val id: String,
+    val conversationId: String,
+    val conversationTitle: String,
+    val conversationCategory: String,
+    val role: String,
+    val content: String,
+    val timestamp: Long
 )
 
 @Dao
@@ -510,6 +607,9 @@ interface PikaaDao {
     @Query("SELECT * FROM prompt_collections ORDER BY isBuiltIn DESC, updatedAt DESC")
     fun observePromptCollections(): Flow<List<PromptCollectionEntity>>
 
+    @Query("SELECT * FROM prompt_collections ORDER BY isBuiltIn DESC, updatedAt DESC")
+    suspend fun getAllPromptCollectionsOnce(): List<PromptCollectionEntity>
+
     @Query("SELECT COUNT(*) FROM prompt_collections")
     suspend fun getPromptCollectionsCount(): Int
 
@@ -527,6 +627,9 @@ interface PikaaDao {
 
     @Query("SELECT * FROM prompt_templates ORDER BY isFavorite DESC, usageCount DESC, updatedAt DESC")
     fun observePromptTemplates(): Flow<List<PromptTemplateEntity>>
+
+    @Query("SELECT * FROM prompt_templates ORDER BY isFavorite DESC, usageCount DESC, updatedAt DESC")
+    suspend fun getAllPromptTemplatesOnce(): List<PromptTemplateEntity>
 
     @Query("SELECT * FROM prompt_templates WHERE id = :templateId LIMIT 1")
     suspend fun getPromptTemplateById(templateId: String): PromptTemplateEntity?
@@ -548,6 +651,300 @@ interface PikaaDao {
 
     @Query("DELETE FROM prompt_templates WHERE id = :templateId")
     suspend fun deletePromptTemplateById(templateId: String)
+
+    // Phase 29: Opt-In Intelligent Notification Rules & Notification History
+    @Query("SELECT * FROM smart_notification_rules ORDER BY isEnabled DESC, scheduledAtMillis ASC")
+    fun observeAllSmartNotificationRules(): Flow<List<SmartNotificationRuleEntity>>
+
+    @Query("SELECT * FROM smart_notification_rules ORDER BY scheduledAtMillis ASC")
+    suspend fun getAllSmartNotificationRulesOnce(): List<SmartNotificationRuleEntity>
+
+    @Query("SELECT * FROM smart_notification_rules WHERE id = :ruleId LIMIT 1")
+    suspend fun getSmartNotificationRuleById(ruleId: String): SmartNotificationRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSmartNotificationRule(rule: SmartNotificationRuleEntity)
+
+    @Query("UPDATE smart_notification_rules SET isEnabled = :isEnabled, workRequestId = :workRequestId, updatedAt = :updatedAt WHERE id = :ruleId")
+    suspend fun updateSmartNotificationRuleState(ruleId: String, isEnabled: Boolean, workRequestId: String?, updatedAt: Long)
+
+    @Query("UPDATE smart_notification_rules SET scheduledAtMillis = :scheduledAtMillis, workRequestId = :workRequestId, updatedAt = :updatedAt WHERE id = :ruleId")
+    suspend fun updateSmartNotificationRuleSchedule(ruleId: String, scheduledAtMillis: Long, workRequestId: String?, updatedAt: Long)
+
+    @Query("DELETE FROM smart_notification_rules WHERE id = :ruleId")
+    suspend fun deleteSmartNotificationRuleById(ruleId: String)
+
+    @Query("DELETE FROM smart_notification_rules")
+    suspend fun deleteAllSmartNotificationRules()
+
+    @Query("SELECT * FROM notification_history ORDER BY createdAt DESC LIMIT 120")
+    fun observeNotificationHistory(): Flow<List<NotificationHistoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM notification_history WHERE isRead = 0")
+    fun observeUnreadNotificationCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotificationHistory(item: NotificationHistoryEntity)
+
+    @Query("UPDATE notification_history SET isRead = 1 WHERE id = :historyId")
+    suspend fun markNotificationHistoryRead(historyId: String)
+
+    @Query("UPDATE notification_history SET isRead = 1 WHERE isRead = 0")
+    suspend fun markAllNotificationHistoryRead()
+
+    @Query("DELETE FROM notification_history WHERE id = :historyId")
+    suspend fun deleteNotificationHistoryById(historyId: String)
+
+    @Query("DELETE FROM notification_history")
+    suspend fun clearNotificationHistory()
+
+    // Phase 30: Fast Global Search Queries & Recent Searches
+    @Query(
+        """
+        SELECT * FROM conversations
+        WHERE updatedAt >= :startMillis AND updatedAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR previewText LIKE :pattern
+              OR category LIKE :pattern
+          )
+        ORDER BY isPinned DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchConversationsGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 60
+    ): List<ConversationEntity>
+
+    @Query(
+        """
+        SELECT m.id AS id,
+               m.conversationId AS conversationId,
+               c.title AS conversationTitle,
+               c.category AS conversationCategory,
+               m.role AS role,
+               m.content AS content,
+               m.timestamp AS timestamp
+        FROM chat_messages m
+        INNER JOIN conversations c ON c.id = m.conversationId
+        WHERE m.timestamp >= :startMillis AND m.timestamp <= :endMillis
+          AND m.status != 'ERROR'
+          AND (
+              :pattern = '%%'
+              OR m.content LIKE :pattern
+              OR c.title LIKE :pattern
+          )
+        ORDER BY m.timestamp DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchMessagesGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 80
+    ): List<MessageSearchRow>
+
+    @Query(
+        """
+        SELECT * FROM saved_files
+        WHERE createdAt >= :startMillis AND createdAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR fileName LIKE :pattern
+              OR extractedText LIKE :pattern
+              OR IFNULL(summary, '') LIKE :pattern
+              OR mimeType LIKE :pattern
+          )
+        ORDER BY createdAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchSavedFilesGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 50
+    ): List<SavedFileEntity>
+
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE updatedAt >= :startMillis AND updatedAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR body LIKE :pattern
+              OR category LIKE :pattern
+          )
+        ORDER BY isPinned DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchNotesGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 60
+    ): List<NoteEntity>
+
+    @Query(
+        """
+        SELECT * FROM memory_facts
+        WHERE updatedAt >= :startMillis AND updatedAt <= :endMillis
+        ORDER BY updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getMemoryFactsInDateRange(
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 120
+    ): List<MemoryFactEntity>
+
+    @Query(
+        """
+        SELECT * FROM workspace_items
+        WHERE updatedAt >= :startMillis AND updatedAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR content LIKE :pattern
+              OR languageOrTag LIKE :pattern
+              OR itemType LIKE :pattern
+              OR lastAiPrompt LIKE :pattern
+          )
+        ORDER BY isPinned DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchWorkspaceItemsGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 60
+    ): List<WorkspaceItemEntity>
+
+    @Query(
+        """
+        SELECT * FROM conversations
+        WHERE category = 'RESEARCH'
+          AND updatedAt >= :startMillis AND updatedAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR previewText LIKE :pattern
+          )
+        ORDER BY isPinned DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchResearchConversationsGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 40
+    ): List<ConversationEntity>
+
+    @Query(
+        """
+        SELECT * FROM tool_history
+        WHERE (toolId = 'RESEARCH_ASSISTANT' OR actionType = 'DEEP_RESEARCH_CHAT')
+          AND createdAt >= :startMillis AND createdAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR inputPreview LIKE :pattern
+              OR outputPreview LIKE :pattern
+              OR optionUsed LIKE :pattern
+          )
+        ORDER BY createdAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchResearchToolHistoryGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 40
+    ): List<ToolHistoryEntity>
+
+    @Query(
+        """
+        SELECT * FROM workspace_items
+        WHERE (itemType = 'SUMMARY' OR LOWER(languageOrTag) LIKE '%research%' OR LOWER(title) LIKE '%research%')
+          AND updatedAt >= :startMillis AND updatedAt <= :endMillis
+          AND (
+              :pattern = '%%'
+              OR title LIKE :pattern
+              OR content LIKE :pattern
+              OR languageOrTag LIKE :pattern
+          )
+        ORDER BY isPinned DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchResearchWorkspaceItemsGlobal(
+        pattern: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int = 40
+    ): List<WorkspaceItemEntity>
+
+    @Query("SELECT COUNT(*) FROM conversations")
+    suspend fun countAllConversations(): Int
+
+    @Query("SELECT COUNT(*) FROM chat_messages")
+    suspend fun countAllMessages(): Int
+
+    @Query("SELECT COUNT(*) FROM saved_files")
+    suspend fun countAllSavedFiles(): Int
+
+    @Query("SELECT COUNT(*) FROM notes")
+    suspend fun countAllNotes(): Int
+
+    @Query("SELECT COUNT(*) FROM todo_items")
+    suspend fun countAllTodos(): Int
+
+    @Query("SELECT COUNT(*) FROM planner_events")
+    suspend fun countAllPlannerEvents(): Int
+
+    @Query("SELECT COUNT(*) FROM memory_facts")
+    suspend fun countAllMemoryFacts(): Int
+
+    @Query("SELECT COUNT(*) FROM workspace_folders")
+    suspend fun countAllWorkspaceFolders(): Int
+
+    @Query("SELECT COUNT(*) FROM workspace_items")
+    suspend fun countAllWorkspaceItems(): Int
+
+    @Query("SELECT COUNT(*) FROM conversations WHERE category = 'RESEARCH'")
+    suspend fun countResearchConversations(): Int
+
+    @Query("SELECT COUNT(*) FROM tool_history WHERE toolId = 'RESEARCH_ASSISTANT' OR actionType = 'DEEP_RESEARCH_CHAT'")
+    suspend fun countResearchToolHistory(): Int
+
+    @Query("SELECT COUNT(*) FROM workspace_items WHERE itemType = 'SUMMARY' OR LOWER(languageOrTag) LIKE '%research%' OR LOWER(title) LIKE '%research%'")
+    suspend fun countResearchWorkspaceItems(): Int
+
+    @Query("SELECT * FROM recent_searches ORDER BY lastSearchedAt DESC LIMIT :limit")
+    fun observeRecentSearches(limit: Int = 15): Flow<List<RecentSearchEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecentSearch(entry: RecentSearchEntity)
+
+    @Query("DELETE FROM recent_searches WHERE normalizedQuery = :normalizedQuery")
+    suspend fun deleteRecentSearchByNormalizedQuery(normalizedQuery: String)
+
+    @Query("DELETE FROM recent_searches WHERE id = :id")
+    suspend fun deleteRecentSearchById(id: String)
+
+    @Query("DELETE FROM recent_searches")
+    suspend fun clearRecentSearches()
 }
 
 @Database(
@@ -566,9 +963,12 @@ interface PikaaDao {
         WorkspaceItemEntity::class,
         ToolHistoryEntity::class,
         PromptCollectionEntity::class,
-        PromptTemplateEntity::class
+        PromptTemplateEntity::class,
+        SmartNotificationRuleEntity::class,
+        NotificationHistoryEntity::class,
+        RecentSearchEntity::class
     ],
-    version = 10,
+    version = 13,
     exportSchema = false
 )
 abstract class PikaaDatabase : RoomDatabase() {
@@ -829,6 +1229,104 @@ abstract class PikaaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `smart_notification_rules` (
+                        `id` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `message` TEXT NOT NULL,
+                        `aiPrompt` TEXT NOT NULL,
+                        `linkedEntityId` TEXT,
+                        `linkedEntityType` TEXT,
+                        `scheduledAtMillis` INTEGER NOT NULL,
+                        `repeatCadence` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `workRequestId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_notification_rules_category` ON `smart_notification_rules` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_notification_rules_isEnabled` ON `smart_notification_rules` (`isEnabled`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_notification_rules_scheduledAtMillis` ON `smart_notification_rules` (`scheduledAtMillis`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `notification_history` (
+                        `id` TEXT NOT NULL,
+                        `ruleId` TEXT,
+                        `category` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `isRead` INTEGER NOT NULL,
+                        `actionTargetRoute` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notification_history_category` ON `notification_history` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notification_history_isRead` ON `notification_history` (`isRead`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notification_history_createdAt` ON `notification_history` (`createdAt`)")
+            }
+        }
+
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recent_searches` (
+                        `id` TEXT NOT NULL,
+                        `query` TEXT NOT NULL,
+                        `normalizedQuery` TEXT NOT NULL,
+                        `scopeHint` TEXT,
+                        `resultCount` INTEGER NOT NULL,
+                        `lastSearchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recent_searches_lastSearchedAt` ON `recent_searches` (`lastSearchedAt`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_recent_searches_normalizedQuery` ON `recent_searches` (`normalizedQuery`)")
+            }
+        }
+
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_conversations_updatedAt` ON `conversations` (`updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_conversations_isPinned_updatedAt` ON `conversations` (`isPinned`, `updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_conversations_category` ON `conversations` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_conversationId` ON `chat_messages` (`conversationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_timestamp` ON `chat_messages` (`timestamp`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_conversationId_timestamp` ON `chat_messages` (`conversationId`, `timestamp`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_files_createdAt` ON `saved_files` (`createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_facts_updatedAt` ON `memory_facts` (`updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_todo_items_isCompleted_createdAt` ON `todo_items` (`isCompleted`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_workspace_items_updatedAt` ON `workspace_items` (`updatedAt`)")
+            }
+        }
+
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13
+        )
+
         @Volatile
         private var INSTANCE: PikaaDatabase? = null
 
@@ -839,17 +1337,8 @@ abstract class PikaaDatabase : RoomDatabase() {
                     PikaaDatabase::class.java,
                     "pikaa_ai_local.db"
                 )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10
-                    )
+                    .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

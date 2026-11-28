@@ -103,6 +103,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,9 +143,17 @@ import com.pikaa.ai.domain.model.RetrievedMemoryContext
 import com.pikaa.ai.domain.model.SuggestedPrompt
 import com.pikaa.ai.domain.model.VoiceAssistantPhase
 import com.pikaa.ai.domain.model.WebSearchResult
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.LocalAccessibilityConfig
 import com.pikaa.ai.ui.components.MarkdownMessageContent
 import com.pikaa.ai.ui.components.PikaaPrismEmblem
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.composerKeyboardShortcuts
 import com.pikaa.ai.ui.settings.MemoryEditorDialog
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.delay
@@ -211,14 +220,14 @@ fun ChatScreen(
     var shouldStreamSpeakGeneration by remember { mutableStateOf(false) }
     var pendingVoiceAction by remember { mutableStateOf(PendingVoiceAction.DICTATE_TO_COMPOSER) }
 
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var renameInput by remember { mutableStateOf("") }
+    var showRenameDialog by rememberSaveable { mutableStateOf(false) }
+    var renameInput by rememberSaveable { mutableStateOf("") }
 
     var editingUserMessage by remember { mutableStateOf<ChatMessage?>(null) }
-    var editMessageInput by remember { mutableStateOf("") }
+    var editMessageInput by rememberSaveable { mutableStateOf("") }
 
-    var showPromptLibrarySheet by remember { mutableStateOf(false) }
-    var showVisionStudioSheet by remember { mutableStateOf(false) }
+    var showPromptLibrarySheet by rememberSaveable { mutableStateOf(false) }
+    var showVisionStudioSheet by rememberSaveable { mutableStateOf(false) }
     var editingMemoryProposal by remember { mutableStateOf<PendingMemoryProposal?>(null) }
     var pendingExportContent by remember { mutableStateOf("") }
 
@@ -512,7 +521,7 @@ fun ChatScreen(
     fun shareTranscript(asMarkdown: Boolean) {
         val transcript = viewModel.buildConversationTranscript(asMarkdown = asMarkdown)
         if (transcript.isBlank()) return
-        val title = uiState.conversation?.title ?: "Pikaa AI Chat"
+        val title = uiState.conversation?.title ?: "Novexa Chat"
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = if (asMarkdown) "text/markdown" else "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
@@ -525,11 +534,11 @@ fun ChatScreen(
         val transcript = viewModel.buildConversationTranscript(asMarkdown = asMarkdown)
         if (transcript.isBlank()) return
         pendingExportContent = transcript
-        val rawTitle = (uiState.conversation?.title ?: "pikaa_chat")
+        val rawTitle = (uiState.conversation?.title ?: "novexa_chat")
             .lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
-            .ifBlank { "pikaa_chat" }
+            .ifBlank { "novexa_chat" }
         val ext = if (asMarkdown) "md" else "txt"
         exportDocumentLauncher.launch("$rawTitle.$ext")
     }
@@ -564,17 +573,23 @@ fun ChatScreen(
     val lastMessageLength = uiState.messages.lastOrNull()?.content?.length ?: 0
     LaunchedEffect(lastMessageLength, uiState.isGenerating) {
         if (uiState.messages.isNotEmpty() && uiState.isGenerating && autoScrollEnabled) {
-            listState.scrollToItem(
-                index = uiState.messages.lastIndex,
-                scrollOffset = Int.MAX_VALUE / 2
-            )
+            val lastIndex = uiState.messages.lastIndex
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull { it.index == lastIndex }
+            if (lastVisible != null) {
+                val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1)
+                val safeOffset = (lastVisible.size - viewportHeight).coerceAtLeast(0)
+                listState.scrollToItem(index = lastIndex, scrollOffset = safeOffset)
+            } else {
+                listState.scrollToItem(index = lastIndex, scrollOffset = 0)
+            }
         }
     }
 
     fun copyToClipboard(text: String, feedbackText: String = copiedMessage) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Pikaa AI", text))
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Novexa", text))
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(feedbackText)
@@ -1525,6 +1540,7 @@ private fun NetworkStatusBanner(
                 shape
             )
             .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .accessibleLiveStatus(assertive = !isOffline)
             .testTag("chat_network_banner"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1547,7 +1563,9 @@ private fun NetworkStatusBanner(
             TextButton(
                 onClick = onRetry,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.testTag("chat_banner_retry_button")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("chat_banner_retry_button")
             ) {
                 Text(
                     text = stringResource(R.string.chat_action_retry),
@@ -1560,14 +1578,15 @@ private fun NetworkStatusBanner(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(36.dp)
+                    .minimumInteractiveComponentSize()
+                    .accessibleFocusRing(CircleShape)
                     .testTag("chat_banner_dismiss_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_dismiss_banner),
                     tint = glass.subtleText,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1659,7 +1678,8 @@ private fun ChatTopBar(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onRenameClick)
+                    .accessibleFocusRing(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onRenameClick)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1670,7 +1690,9 @@ private fun ChatTopBar(
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .accessibleHeading()
                 )
                 Icon(
                     imageVector = Icons.Outlined.Edit,
@@ -1700,7 +1722,8 @@ private fun ChatTopBar(
                             ),
                             pillShape
                         )
-                        .clickable { showModelSwitcherMenu = true }
+                        .accessibleFocusRing(pillShape)
+                        .clickable(role = Role.Button) { showModelSwitcherMenu = true }
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .testTag("chat_model_switcher_button"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2505,18 +2528,24 @@ private fun AssistantResponseBubble(
 @Composable
 private fun StreamingLiveBadge() {
     val glass = LocalPikaaGlass.current
-    val transition = rememberInfiniteTransition(label = "streaming_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
+    val reducedMotion = LocalAccessibilityConfig.current.effectiveReducedMotion
+    val pulse = if (reducedMotion) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "streaming_pulse")
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
+            label = "pulse_alpha"
+        ).value
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(glass.badgePendingBg)
             .border(BorderStroke(1.dp, glass.accentCyan.copy(alpha = 0.4f)), RoundedCornerShape(50))
+            .accessibleLiveStatus(assertive = false)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2566,41 +2595,56 @@ private fun StatusPillBadge(
 @Composable
 private fun GeneratingIndicatorContent(onStop: () -> Unit) {
     val glass = LocalPikaaGlass.current
+    val reducedMotion = LocalAccessibilityConfig.current.effectiveReducedMotion
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val transition = rememberInfiniteTransition(label = "pikaa_loading_shimmer")
-    val dot1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(550, easing = LinearEasing), RepeatMode.Reverse),
-        label = "dot1"
-    )
-    val dot2 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(550, delayMillis = 160, easing = LinearEasing),
-            RepeatMode.Reverse
-        ),
-        label = "dot2"
-    )
-    val dot3 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(550, delayMillis = 320, easing = LinearEasing),
-            RepeatMode.Reverse
-        ),
-        label = "dot3"
-    )
-    val barPulse by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.92f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "bar_pulse"
-    )
+    val dot1: Float
+    val dot2: Float
+    val dot3: Float
+    val barPulse: Float
+    if (reducedMotion) {
+        dot1 = 0.9f
+        dot2 = 0.9f
+        dot3 = 0.9f
+        barPulse = 0.78f
+    } else {
+        val transition = rememberInfiniteTransition(label = "pikaa_loading_shimmer")
+        dot1 = transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(550, easing = LinearEasing), RepeatMode.Reverse),
+            label = "dot1"
+        ).value
+        dot2 = transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(550, delayMillis = 160, easing = LinearEasing),
+                RepeatMode.Reverse
+            ),
+            label = "dot2"
+        ).value
+        dot3 = transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(550, delayMillis = 320, easing = LinearEasing),
+                RepeatMode.Reverse
+            ),
+            label = "dot3"
+        ).value
+        barPulse = transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.92f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            label = "bar_pulse"
+        ).value
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier.accessibleLiveStatus(assertive = false),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2672,14 +2716,18 @@ private fun MessageActionChip(
             .clip(shape)
             .background(glass.glassFillBottom)
             .border(BorderStroke(1.dp, glass.divider), shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .accessibleFocusRing(shape = shape)
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = contentDescription
+            }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = contentDescription,
+            contentDescription = null,
             tint = if (enabled) glass.subtleText else glass.subtleText.copy(alpha = 0.4f),
             modifier = Modifier.size(15.dp)
         )
@@ -2740,8 +2788,9 @@ private fun ChatComposerBar(
             onClick = onOpenPromptLibrary,
             modifier = Modifier
                 .testTag("chat_prompt_library_button")
-                .size(44.dp)
+                .minimumInteractiveComponentSize()
                 .clip(CircleShape)
+                .accessibleFocusRing(CircleShape)
         ) {
             Icon(
                 imageVector = Icons.Outlined.AutoAwesome,
@@ -2755,8 +2804,9 @@ private fun ChatComposerBar(
             onClick = onOpenVisionStudio,
             modifier = Modifier
                 .testTag("chat_vision_studio_button")
-                .size(44.dp)
+                .minimumInteractiveComponentSize()
                 .clip(CircleShape)
+                .accessibleFocusRing(CircleShape)
         ) {
             Icon(
                 imageVector = Icons.Outlined.AddPhotoAlternate,
@@ -2809,6 +2859,13 @@ private fun ChatComposerBar(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .composerKeyboardShortcuts(
+                        sendOnEnter = sendOnEnter,
+                        canSend = canSend,
+                        isGenerating = isGenerating,
+                        onSend = onSend,
+                        onStop = onStop
+                    )
                     .testTag("chat_composer_input")
             )
         }
@@ -2818,8 +2875,9 @@ private fun ChatComposerBar(
             onClick = onVoiceDictateClick,
             modifier = Modifier
                 .testTag("chat_voice_input_button")
-                .size(44.dp)
+                .minimumInteractiveComponentSize()
                 .clip(CircleShape)
+                .accessibleFocusRing(CircleShape)
                 .background(
                     if (isListeningVoice) glass.accentCyan.copy(alpha = 0.22f) else Color.Transparent
                 )
@@ -2845,6 +2903,7 @@ private fun ChatComposerBar(
                         .testTag("chat_stop_button")
                         .size(48.dp)
                         .clip(CircleShape)
+                        .accessibleFocusRing(CircleShape)
                         .background(MaterialTheme.colorScheme.error.copy(alpha = 0.88f))
                 ) {
                     Icon(
@@ -2888,4 +2947,4 @@ private fun ChatComposerBar(
 }
 
 private fun formatClockTime(timestamp: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+    com.pikaa.ai.ui.components.FastDateFormatter.format("HH:mm", timestamp)

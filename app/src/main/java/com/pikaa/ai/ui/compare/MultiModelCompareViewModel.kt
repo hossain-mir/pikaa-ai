@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pikaa.ai.data.ai.UniversalAiApiException
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.repository.MultiModelCompareRepository
 import com.pikaa.ai.domain.model.CompareLayoutMode
@@ -414,6 +415,7 @@ class MultiModelCompareViewModel(
                     history = contextHistory
                 )
                     .timeout(STREAM_INACTIVITY_TIMEOUT_MS.milliseconds)
+                    .coalesceChunks(minEmitIntervalMs = 45L)
                     .collect { chunk ->
                         if (chunk.isNotEmpty()) {
                             if (firstTokenMs == null) {
@@ -536,8 +538,19 @@ class MultiModelCompareViewModel(
 
     private fun slotJobKey(roundId: String, targetId: String): String = "${roundId}_$targetId"
 
-    private fun countWords(text: String): Int =
-        text.trim().takeIf { it.isNotEmpty() }?.split(Regex("\\s+"))?.size ?: 0
+    private fun countWords(text: String): Int {
+        var count = 0
+        var inWord = false
+        for (i in 0 until text.length) {
+            if (text[i].isWhitespace()) {
+                inWord = false
+            } else if (!inWord) {
+                inWord = true
+                count++
+            }
+        }
+        return count
+    }
 
     override fun onCleared() {
         activeSlotJobs.values.forEach { it.cancel() }

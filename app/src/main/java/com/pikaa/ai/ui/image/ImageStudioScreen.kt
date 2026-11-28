@@ -84,8 +84,12 @@ import com.pikaa.ai.data.vision.ImageMediaStoreHelper
 import com.pikaa.ai.data.vision.ImageVisionProcessor
 import com.pikaa.ai.domain.model.GeneratedImageItem
 import com.pikaa.ai.domain.model.ImageAspectRatio
+import androidx.compose.ui.semantics.Role
 import com.pikaa.ai.ui.chat.LiquidGlassImageViewerDialog
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 
@@ -176,7 +180,8 @@ fun ImageStudioScreen(
                     Text(
                         text = stringResource(R.string.image_studio_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.accessibleHeading()
                     )
                     Text(
                         text = stringResource(R.string.image_studio_subtitle),
@@ -212,7 +217,12 @@ fun ImageStudioScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .minimumInteractiveComponentSize()
+                                    .accessibleSelectable(
+                                        selected = selected,
+                                        label = label,
+                                        itemRole = Role.Tab
+                                    )
+                                    .accessibleFocusRing(RoundedCornerShape(14.dp))
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (selected) {
@@ -221,7 +231,7 @@ fun ImageStudioScreen(
                                             Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                                         }
                                     )
-                                    .clickable {
+                                    .clickable(role = Role.Tab) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.setMode(mode)
                                     }
@@ -274,12 +284,13 @@ fun ImageStudioScreen(
                                 }
 
                                 val sourceB64 = uiState.sourceImageBase64
-                                val sourceBitmap = remember(sourceB64) {
-                                    sourceB64?.let { ImageVisionProcessor.base64ToBitmap(it) }
-                                }
-                                if (sourceBitmap != null) {
+                                val sourceImageBitmap by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+                                    imageBase64 = sourceB64,
+                                    maxDimension = 768
+                                )
+                                sourceImageBitmap?.let { decoded ->
                                     Image(
-                                        bitmap = remember(sourceBitmap) { sourceBitmap.asImageBitmap() },
+                                        bitmap = decoded,
                                         contentDescription = stringResource(R.string.cd_attached_image),
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
@@ -313,7 +324,7 @@ fun ImageStudioScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (sourceBitmap != null) {
+                                        text = if (sourceImageBitmap != null || !sourceB64.isNullOrBlank()) {
                                             stringResource(R.string.image_studio_change_photo)
                                         } else {
                                             stringResource(R.string.image_studio_pick_photo)
@@ -468,47 +479,80 @@ fun ImageStudioScreen(
                                 )
                             }
 
-                            // Generate / Edit CTA
-                            Button(
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.submitGeneration()
-                                },
-                                enabled = !uiState.isGenerating && uiState.prompt.isNotBlank() &&
-                                    (uiState.mode == ImageStudioMode.GENERATE || !uiState.sourceImageBase64.isNullOrBlank()),
-                                shape = RoundedCornerShape(16.dp),
-                                contentPadding = PaddingValues(vertical = 14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = primary,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("image_studio_generate_button")
+                            // Generate / Edit CTA + Stop Button while generating
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Button(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.submitGeneration()
+                                    },
+                                    enabled = !uiState.isGenerating && uiState.prompt.isNotBlank() &&
+                                        (uiState.mode == ImageStudioMode.GENERATE || !uiState.sourceImageBase64.isNullOrBlank()),
+                                    shape = RoundedCornerShape(16.dp),
+                                    contentPadding = PaddingValues(vertical = 14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = primary,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("image_studio_generate_button")
+                                ) {
+                                    if (uiState.isGenerating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(stringResource(R.string.image_studio_generating_status))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (uiState.mode == ImageStudioMode.EDIT) {
+                                                stringResource(R.string.vision_image_edit_submit)
+                                            } else {
+                                                stringResource(R.string.vision_image_gen_submit)
+                                            }
+                                        )
+                                    }
+                                }
+
                                 if (uiState.isGenerating) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color.White
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(stringResource(R.string.image_studio_generating_status))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (uiState.mode == ImageStudioMode.EDIT) {
-                                            stringResource(R.string.vision_image_edit_submit)
-                                        } else {
-                                            stringResource(R.string.vision_image_gen_submit)
-                                        }
-                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.cancelGeneration()
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("image_studio_stop_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cd_stop_generation),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.chat_action_stop),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -607,10 +651,12 @@ fun ImageStudioScreen(
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(uiState.recentResults, key = { it.id }) { item ->
-                                    val thumb = remember(item.imageBase64) {
-                                        ImageVisionProcessor.base64ToBitmap(item.imageBase64)
-                                    }
-                                    if (thumb != null) {
+                                    val thumbBitmap by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+                                        imageBase64 = item.imageBase64,
+                                        maxDimension = 256
+                                    )
+                                    val resolvedThumb = thumbBitmap
+                                    if (resolvedThumb != null) {
                                         val selected = uiState.latestResult?.id == item.id
                                         Box(
                                             modifier = Modifier
@@ -626,7 +672,7 @@ fun ImageStudioScreen(
                                                 .clickable { viewModel.selectHistoryItem(item) }
                                         ) {
                                             Image(
-                                                bitmap = remember(thumb) { thumb.asImageBitmap() },
+                                                bitmap = resolvedThumb,
                                                 contentDescription = item.originalPrompt,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()
@@ -678,7 +724,10 @@ private fun GeneratedImageResultCard(
 ) {
     val glass = LocalPikaaGlass.current
     val primary = MaterialTheme.colorScheme.primary
-    val bitmap = remember(item.imageBase64) { ImageVisionProcessor.base64ToBitmap(item.imageBase64) }
+    val decodedImage by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+        imageBase64 = item.imageBase64,
+        maxDimension = 1024
+    )
 
     LiquidGlassCard(
         shape = RoundedCornerShape(24.dp),
@@ -725,7 +774,8 @@ private fun GeneratedImageResultCard(
                 }
             }
 
-            if (bitmap != null) {
+            val resultImg = decodedImage
+            if (resultImg != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -736,7 +786,7 @@ private fun GeneratedImageResultCard(
                         .clickable(onClick = onOpenFullscreen)
                 ) {
                     Image(
-                        bitmap = remember(bitmap) { bitmap.asImageBitmap() },
+                        bitmap = resultImg,
                         contentDescription = item.originalPrompt,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth()

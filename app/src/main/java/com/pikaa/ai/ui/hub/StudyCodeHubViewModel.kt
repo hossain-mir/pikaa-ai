@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.UserPreferencesRepository
 import com.pikaa.ai.data.repository.StudyHubRepository
@@ -177,6 +178,7 @@ class StudyCodeHubViewModel(
                         language = prefs.language
                     )
                         .timeout(HUB_STREAM_INACTIVITY_MS.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
                             buffer.append(chunk)
                             internalState.update { it.copy(studyOutput = buffer.toString()) }
@@ -268,6 +270,7 @@ class StudyCodeHubViewModel(
                         appLanguage = prefs.language
                     )
                         .timeout(HUB_STREAM_INACTIVITY_MS.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
                             buffer.append(chunk)
                             internalState.update { it.copy(codingOutput = buffer.toString()) }
@@ -486,6 +489,7 @@ class StudyCodeHubViewModel(
                 withTimeout(HUB_STREAM_TOTAL_MS) {
                     studyHubRepository.streamFileSummary(file, prefs.language)
                         .timeout(HUB_STREAM_INACTIVITY_MS.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
                             buffer.append(chunk)
                             internalState.update { it.copy(fileQaOutput = buffer.toString()) }
@@ -538,6 +542,7 @@ class StudyCodeHubViewModel(
                 withTimeout(HUB_STREAM_TOTAL_MS) {
                     studyHubRepository.streamFileQuestionAnswer(file, question, prefs.language)
                         .timeout(HUB_STREAM_INACTIVITY_MS.milliseconds)
+                        .coalesceChunks(minEmitIntervalMs = 40L)
                         .collect { chunk ->
                             buffer.append(chunk)
                             internalState.update { it.copy(fileQaOutput = buffer.toString()) }

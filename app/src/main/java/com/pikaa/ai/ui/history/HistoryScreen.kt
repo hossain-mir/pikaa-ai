@@ -71,7 +71,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.pikaa.ai.domain.model.ChatCategory
 import com.pikaa.ai.domain.model.Conversation
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -84,6 +91,7 @@ fun HistoryScreen(
     viewModel: HistoryViewModel,
     onOpenChat: (conversationId: String) -> Unit,
     onStartNewChat: () -> Unit,
+    onOpenGlobalSearch: () -> Unit = {},
     bottomNavOverlayPadding: Dp,
     modifier: Modifier = Modifier
 ) {
@@ -141,7 +149,8 @@ fun HistoryScreen(
                         Text(
                             text = stringResource(R.string.history_title),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.accessibleHeading()
                         )
                         if (uiState.conversations.isNotEmpty()) {
                             Box(
@@ -165,24 +174,49 @@ fun HistoryScreen(
                     )
                 }
 
-                LiquidGlassCard(
-                    shape = CircleShape,
-                    accentBorder = true,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onStartNewChat()
-                    },
-                    modifier = Modifier
-                        .testTag("history_new_chat_button")
-                        .size(48.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_new_chat),
-                            tint = glass.accentCyan,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    LiquidGlassCard(
+                        shape = CircleShape,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenGlobalSearch()
+                        },
+                        modifier = Modifier
+                            .testTag("history_global_search_button")
+                            .size(48.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.cd_open_global_search),
+                                tint = glass.accentCyan,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+
+                    LiquidGlassCard(
+                        shape = CircleShape,
+                        accentBorder = true,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onStartNewChat()
+                        },
+                        modifier = Modifier
+                            .testTag("history_new_chat_button")
+                            .size(48.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_new_chat),
+                                tint = glass.accentCyan,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -542,6 +576,8 @@ private fun FilterChipPill(
     val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
+            .accessibleSelectable(selected = selected, label = label, itemRole = Role.Tab)
+            .accessibleFocusRing(shape)
             .clip(shape)
             .background(
                 if (selected) accentColor.copy(alpha = 0.22f) else glass.glassFillBottom
@@ -553,8 +589,9 @@ private fun FilterChipPill(
                 ),
                 shape
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
@@ -626,7 +663,8 @@ private fun HistorySearchField(
             IconButton(
                 onClick = { onQueryChange("") },
                 modifier = Modifier
-                    .size(40.dp)
+                    .minimumInteractiveComponentSize()
+                    .accessibleFocusRing(CircleShape)
                     .testTag("history_search_clear_button")
             ) {
                 Icon(
@@ -706,7 +744,11 @@ private fun HistoryConversationCard(
                 IconButton(
                     onClick = onTogglePin,
                     modifier = Modifier
-                        .size(38.dp)
+                        .minimumInteractiveComponentSize()
+                        .accessibleFocusRing(CircleShape)
+                        .semantics {
+                            stateDescription = if (conversation.isPinned) "Pinned" else "Not pinned"
+                        }
                         .testTag("history_pin_button_${conversation.id}")
                 ) {
                     Icon(
@@ -720,7 +762,11 @@ private fun HistoryConversationCard(
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
-                        .size(38.dp)
+                        .minimumInteractiveComponentSize()
+                        .accessibleFocusRing(CircleShape)
+                        .semantics {
+                            stateDescription = if (conversation.isFavorite) "Favorited" else "Not favorited"
+                        }
                         .testTag("history_favorite_button_${conversation.id}")
                 ) {
                     Icon(
@@ -734,7 +780,8 @@ private fun HistoryConversationCard(
                 IconButton(
                     onClick = onRename,
                     modifier = Modifier
-                        .size(38.dp)
+                        .minimumInteractiveComponentSize()
+                        .accessibleFocusRing(CircleShape)
                         .testTag("history_rename_button_${conversation.id}")
                 ) {
                     Icon(
@@ -748,7 +795,8 @@ private fun HistoryConversationCard(
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier
-                        .size(38.dp)
+                        .minimumInteractiveComponentSize()
+                        .accessibleFocusRing(CircleShape)
                         .testTag("history_delete_button_${conversation.id}")
                 ) {
                     Icon(
@@ -771,14 +819,16 @@ private fun HistoryConversationCard(
                 ) {
                     Row(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(RoundedCornerShape(50))
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                             .border(
                                 BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 RoundedCornerShape(50)
                             )
-                            .clickable(onClick = onChangeCategory)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                            .clickable(role = Role.Button, onClick = onChangeCategory)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                             .testTag("history_tag_chip_${conversation.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -827,8 +877,8 @@ private fun formatRelativeTimestamp(timestamp: Long): String {
     return when {
         minutes < 1 -> "Just now"
         minutes < 60 -> "${minutes}m ago"
-        hours < 24 -> SimpleDateFormat("'Today' · HH:mm", Locale.getDefault()).format(Date(timestamp))
-        hours < 48 -> SimpleDateFormat("'Yesterday' · HH:mm", Locale.getDefault()).format(Date(timestamp))
-        else -> SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()).format(Date(timestamp))
+        hours < 24 -> com.pikaa.ai.ui.components.FastDateFormatter.format("'Today' · HH:mm", timestamp)
+        hours < 48 -> com.pikaa.ai.ui.components.FastDateFormatter.format("'Yesterday' · HH:mm", timestamp)
+        else -> com.pikaa.ai.ui.components.FastDateFormatter.format("MMM d · HH:mm", timestamp)
     }
 }

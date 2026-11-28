@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Calculate
@@ -80,8 +81,11 @@ import com.pikaa.ai.domain.model.Conversation
 import com.pikaa.ai.domain.model.ProductivityTab
 import com.pikaa.ai.domain.model.StudyHubTab
 import com.pikaa.ai.domain.model.SuggestedPrompt
+import androidx.compose.ui.semantics.Role
 import com.pikaa.ai.ui.components.LiquidGlassCard
 import com.pikaa.ai.ui.components.PikaaPrismEmblem
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -100,6 +104,8 @@ fun HomeScreen(
     onOpenProductivity: (ProductivityTab) -> Unit,
     onOpenImageStudio: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     bottomNavOverlayPadding: Dp,
@@ -166,6 +172,38 @@ fun HomeScreen(
                     ) {
                         LiquidGlassCard(
                             shape = CircleShape,
+                            onClick = onOpenNotifications,
+                            accentBorder = uiState.unreadNotificationCount > 0,
+                            modifier = Modifier
+                                .testTag("home_notifications_button")
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsActive,
+                                    contentDescription = stringResource(R.string.cd_open_notifications),
+                                    tint = if (uiState.unreadNotificationCount > 0) glass.accentCyan else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (uiState.unreadNotificationCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 10.dp, end = 10.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(glass.accentCyan)
+                                    )
+                                }
+                            }
+                        }
+
+                        LiquidGlassCard(
+                            shape = CircleShape,
                             onClick = onOpenProfile,
                             modifier = Modifier
                                 .testTag("home_profile_button")
@@ -215,13 +253,64 @@ fun HomeScreen(
                     Text(
                         text = stringResource(greetingRes),
                         style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.accessibleHeading()
                     )
                     Text(
                         text = stringResource(R.string.home_subtitle),
                         style = MaterialTheme.typography.bodyLarge,
                         color = glass.subtleText
                     )
+                }
+            }
+
+            // Phase 30: Liquid Glass Global Search Trigger Bar
+            item {
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    elevated = true,
+                    accentBorder = true,
+                    onClick = onOpenGlobalSearch,
+                    contentPadding = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_global_search_bar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.cd_open_global_search),
+                            tint = glass.accentCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.home_global_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = glass.subtleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(glass.badgePendingBg)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_badge_all_local),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.accentCyan
+                            )
+                        }
+                    }
                 }
             }
 
@@ -301,7 +390,8 @@ fun HomeScreen(
                         Text(
                             text = stringResource(R.string.home_suggested_prompts),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.accessibleHeading()
                         )
                     }
 
@@ -333,7 +423,8 @@ fun HomeScreen(
                     Text(
                         text = stringResource(R.string.home_recent_conversations),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.accessibleHeading()
                     )
                     if (uiState.recentConversations.isNotEmpty()) {
                         TextButton(
@@ -1291,10 +1382,11 @@ private fun HubShortcutChip(
     Row(
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .accessibleFocusRing(chipShape)
             .clip(chipShape)
             .background(glass.codeSurface)
             .border(BorderStroke(1.dp, glass.glassBorderTopLeft), chipShape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -1366,7 +1458,7 @@ private fun RecentConversationCard(
 ) {
     val glass = LocalPikaaGlass.current
     val formattedTime = remember(conversation.updatedAt) {
-        SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()).format(Date(conversation.updatedAt))
+        com.pikaa.ai.ui.components.FastDateFormatter.format("MMM d · HH:mm", conversation.updatedAt)
     }
 
     LiquidGlassCard(

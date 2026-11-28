@@ -66,8 +66,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import com.example.R
 import com.pikaa.ai.domain.model.QuizDifficulty
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.domain.model.QuizQuestion
 import com.pikaa.ai.domain.model.SavedFileDocument
 import com.pikaa.ai.ui.components.LiquidGlassCard
@@ -467,14 +471,26 @@ private fun QuizQuestionCard(
                     }
 
                     val optionShape = RoundedCornerShape(14.dp)
+                    val optionLetter = optionLabels.getOrElse(idx) { "${idx + 1}" }
+                    val optionStatus = when {
+                        !answered -> ""
+                        isCorrect -> ", Correct answer"
+                        isSelected && !isCorrect -> ", Incorrect answer"
+                        else -> ""
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
+                            .accessibleSelectable(
+                                selected = isSelected,
+                                label = "Option $optionLetter: $optionText$optionStatus",
+                                itemRole = Role.RadioButton
+                            )
+                            .accessibleFocusRing(optionShape)
                             .clip(optionShape)
                             .background(bgColor)
                             .border(BorderStroke(1.dp, borderColor), optionShape)
-                            .clickable(enabled = !answered) { onSelectOption(idx) }
+                            .clickable(enabled = !answered, role = Role.RadioButton) { onSelectOption(idx) }
                             .padding(horizontal = 12.dp, vertical = 12.dp)
                             .testTag("quiz_q${question.id}_opt_$idx"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -531,6 +547,7 @@ private fun QuizQuestionCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .accessibleLiveStatus()
                         .clip(expShape)
                         .background(glass.inlineCodeBackground.copy(alpha = 0.55f))
                         .padding(12.dp),

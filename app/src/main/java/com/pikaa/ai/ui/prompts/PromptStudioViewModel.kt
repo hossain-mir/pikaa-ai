@@ -3,6 +3,7 @@ package com.pikaa.ai.ui.prompts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pikaa.ai.data.ai.coalesceChunks
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
 import com.pikaa.ai.data.repository.PromptStudioRepository
@@ -297,7 +298,9 @@ class PromptStudioViewModel(
                     rawPrompt = preview.template.templateText,
                     goalHint = preview.template.description,
                     category = preview.template.category
-                ).collect { chunk ->
+                )
+                    .coalesceChunks(minEmitIntervalMs = 40L)
+                    .collect { chunk ->
                     builder.append(chunk)
                     modalsState.update { modals ->
                         modals.copy(
@@ -542,7 +545,9 @@ class PromptStudioViewModel(
                     rawPrompt = raw,
                     goalHint = editor.description.ifBlank { editor.title },
                     category = editor.category
-                ).collect { chunk ->
+                )
+                    .coalesceChunks(minEmitIntervalMs = 40L)
+                    .collect { chunk ->
                     builder.append(chunk)
                     modalsState.update { modals ->
                         modals.copy(

@@ -52,21 +52,26 @@ object DocumentTextExtractor {
             val resolver = appContext.contentResolver
             val mimeType = resolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
 
-            var displayName = "Document"
+            var displayName = uri.lastPathSegment
+                ?.substringAfterLast('/')
+                ?.takeIf { it.isNotBlank() }
+                ?: "Document"
             var fileSizeBytes = 0L
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (nameIdx != -1) {
-                            displayName = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: displayName
-                        }
-                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                        if (sizeIdx != -1 && !cursor.isNull(sizeIdx)) {
-                            fileSizeBytes = cursor.getLong(sizeIdx)
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx != -1) {
+                                displayName = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: displayName
+                            }
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx != -1 && !cursor.isNull(sizeIdx)) {
+                                fileSizeBytes = cursor.getLong(sizeIdx)
+                            }
                         }
                     }
-                }
+            }
 
             val isPdf = mimeType.contains("pdf", ignoreCase = true) ||
                 displayName.endsWith(".pdf", ignoreCase = true)

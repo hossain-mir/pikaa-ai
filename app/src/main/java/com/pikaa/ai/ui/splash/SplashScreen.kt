@@ -25,18 +25,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.R
-import com.pikaa.ai.ui.components.LiquidGlassBackdrop
+import com.pikaa.ai.ui.components.LocalAccessibilityConfig
 import com.pikaa.ai.ui.components.PikaaPrismEmblem
+import com.pikaa.ai.ui.components.accessibleHeading
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,30 +49,59 @@ fun SplashScreen(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalPikaaGlass.current
-    val emblemScale = remember { Animatable(0.65f) }
-    val contentAlpha = remember { Animatable(0f) }
+    val reducedMotion = LocalAccessibilityConfig.current.effectiveReducedMotion
+    val primary = MaterialTheme.colorScheme.primary
+    val emblemScale = remember { Animatable(if (reducedMotion) 1f else 0.75f) }
+    val contentAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
 
-    LaunchedEffect(Unit) {
-        launch {
-            emblemScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                )
+    val emblemFillBrush = remember(glass.glassStrongFillTop, glass.glassFillBottom) {
+        Brush.verticalGradient(listOf(glass.glassStrongFillTop, glass.glassFillBottom))
+    }
+    val emblemBorderBrush = remember(glass.accentCyan, primary, glass.glassBorderBottomRight) {
+        Brush.linearGradient(
+            listOf(
+                glass.accentCyan.copy(alpha = 0.65f),
+                primary.copy(alpha = 0.55f),
+                glass.glassBorderBottomRight
             )
-        }
-        launch {
-            contentAlpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 650)
-            )
-        }
-        delay(1_550L)
-        onFinished()
+        )
     }
 
-    LiquidGlassBackdrop(modifier = modifier.testTag("splash_screen")) {
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            emblemScale.snapTo(1f)
+            contentAlpha.snapTo(1f)
+            delay(180L)
+            onFinished()
+        } else {
+            launch {
+                emblemScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+            launch {
+                contentAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 360)
+                )
+            }
+            // Crisp cold-start handoff (~550ms) so time-to-interactive is fast while keeping the glass entrance smooth.
+            delay(550L)
+            onFinished()
+        }
+    }
+
+    // Root PikaaApp already renders LiquidGlassBackdrop — avoid redundant nested full-screen overdraw.
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { contentDescription = "Loading Novexa" }
+            .testTag("splash_screen")
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -81,43 +112,32 @@ fun SplashScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .scale(emblemScale.value)
-                    .size(124.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(glass.glassStrongFillTop, glass.glassFillBottom)
-                        )
-                    )
-                    .border(
-                        BorderStroke(
-                            1.2.dp,
-                            Brush.linearGradient(
-                                listOf(
-                                    glass.accentCyan.copy(alpha = 0.65f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                    glass.glassBorderBottomRight
-                                )
-                            )
-                        ),
-                        CircleShape
-                    ),
+                    .graphicsLayer {
+                        val s = emblemScale.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .size(120.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(emblemFillBrush)
+                    .border(BorderStroke(1.2.dp, emblemBorderBrush), RoundedCornerShape(30.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                PikaaPrismEmblem(size = 76.dp)
+                PikaaPrismEmblem(size = 104.dp)
             }
 
             Spacer(modifier = Modifier.height(28.dp))
 
             Column(
-                modifier = Modifier.alpha(contentAlpha.value),
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.accessibleHeading()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(

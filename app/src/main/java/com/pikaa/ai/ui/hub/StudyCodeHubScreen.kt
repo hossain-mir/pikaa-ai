@@ -65,8 +65,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.ui.semantics.Role
 import com.pikaa.ai.domain.model.StudyHubTab
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.LocalAccessibilityConfig
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 
@@ -90,7 +98,7 @@ fun StudyCodeHubScreen(
     fun copyToClipboard(text: String) {
         if (text.isBlank()) return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Pikaa AI", text))
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Novexa", text))
         scope.launch {
             snackbarHostState.showSnackbar(copiedMessage)
         }
@@ -184,7 +192,8 @@ fun StudyCodeHubScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.accessibleHeading()
                         )
                         Text(
                             text = stringResource(R.string.hub_subtitle),
@@ -201,6 +210,7 @@ fun StudyCodeHubScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .accessibleLiveStatus(assertive = true)
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
@@ -238,9 +248,16 @@ fun StudyCodeHubScreen(
                 )
 
                 // Tab Content
+                val reducedMotion = LocalAccessibilityConfig.current.effectiveReducedMotion
                 AnimatedContent(
                     targetState = uiState.selectedTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn() togetherWith fadeOut()
+                        }
+                    },
                     label = "study_hub_tab_transition",
                     modifier = Modifier.weight(1f)
                 ) { tab ->
@@ -341,7 +358,12 @@ private fun HubTabBar(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .minimumInteractiveComponentSize()
+                    .accessibleSelectable(
+                        selected = selected,
+                        label = labelText,
+                        itemRole = Role.Tab
+                    )
+                    .accessibleFocusRing(pillShape)
                     .clip(pillShape)
                     .background(
                         if (selected) {
@@ -355,7 +377,7 @@ private fun HubTabBar(
                             Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                         }
                     )
-                    .clickable { onSelectTab(tab) }
+                    .clickable(role = Role.Tab) { onSelectTab(tab) }
                     .padding(horizontal = 4.dp, vertical = 8.dp)
                     .testTag("hub_tab_${tab.name.lowercase()}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -363,7 +385,7 @@ private fun HubTabBar(
             ) {
                 Icon(
                     imageVector = hubTabIcon(tab),
-                    contentDescription = tab.label,
+                    contentDescription = null,
                     tint = if (selected) glass.userBubbleText else glass.subtleText,
                     modifier = Modifier.size(18.dp)
                 )

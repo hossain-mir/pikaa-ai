@@ -87,10 +87,10 @@ class WorkspaceRepository(
         dao.upsertWorkspaceFolder(writingFolder)
 
         val sampleDocContent = """
-            # Pikaa AI Workspace — Product Brief
+            # Novexa Workspace — Product Brief
             
             ## Overview
-            Welcome to **Pikaa AI Workspace**, a unified canvas for editable documents, structured notes, production code, drafts, and executive summaries.
+            Welcome to **Novexa Workspace**, a unified canvas for editable documents, structured notes, production code, drafts, and executive summaries.
             
             ## Key Capabilities
             - **Project Folders**: Organize artifacts across dedicated folders with instant filtering.
@@ -135,7 +135,7 @@ class WorkspaceRepository(
             WorkspaceItem(
                 id = "ws_item_welcome_doc",
                 folderId = productFolder.id,
-                title = "Pikaa AI Workspace Guide",
+                title = "Novexa Workspace Guide",
                 content = sampleDocContent,
                 itemType = WorkspaceItemType.DOCUMENT,
                 languageOrTag = "Markdown",
@@ -336,7 +336,7 @@ class WorkspaceRepository(
                 responseStyle = effectiveStyle,
                 language = prefs.language,
                 persona = effectivePersona,
-                customInstructions = "You are operating inside Pikaa AI Workspace Editor. Output ONLY the ready-to-use workspace document/code/summary content without conversational filler like 'Sure, here is your revised document:'."
+                customInstructions = "You are operating inside Novexa Workspace Editor. Output ONLY the ready-to-use workspace document/code/summary content without conversational filler like 'Sure, here is your revised document:'."
             ).collect { chunk ->
                 emit(chunk)
             }
@@ -381,7 +381,7 @@ class WorkspaceRepository(
         quickAction: WorkspaceAiAction?,
         languageOrTag: String
     ): String = buildString {
-        appendLine("PIKAA AI WORKSPACE TASK — ${itemType.displayName.uppercase()}")
+        appendLine("NOVEXA WORKSPACE TASK — ${itemType.displayName.uppercase()}")
         appendLine("Artifact Title: ${title.ifBlank { itemType.defaultTitlePrefix }}")
         if (languageOrTag.isNotBlank()) {
             appendLine("Language / Domain Tag: $languageOrTag")

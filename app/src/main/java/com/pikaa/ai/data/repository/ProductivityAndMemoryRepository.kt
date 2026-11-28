@@ -605,8 +605,14 @@ class ProductivityAndMemoryRepository(
     ): LocalReminder? {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return null
+        // User explicitly scheduled a reminder — enable reminder opt-in so it can be delivered.
+        preferencesRepository.setIntelligentNotificationsMasterOptIn(true)
+        preferencesRepository.setNotificationCategoryOptIn(
+            com.pikaa.ai.domain.model.IntelligentNotificationCategory.REMINDER,
+            true
+        )
         val reminderId = UUID.randomUUID().toString()
-        val cleanMsg = message.trim().ifBlank { "Reminder scheduled from Pikaa AI Productivity Suite." }
+        val cleanMsg = message.trim().ifBlank { "Reminder scheduled from Novexa Productivity Suite." }
         val workId = ReminderScheduler.scheduleReminder(
             context = appContext,
             reminderId = reminderId,
@@ -683,7 +689,7 @@ class ProductivityAndMemoryRepository(
         val exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date())
 
         val root = JSONObject().apply {
-            put("app", "Pikaa AI")
+            put("app", "Novexa")
             put("exportVersion", 1)
             put("exportedAt", exportedAt)
             put("profile", JSONObject().apply {
@@ -818,6 +824,7 @@ class ProductivityAndMemoryRepository(
 
     suspend fun deleteAllUserDataAndResetAccount() = withContext(Dispatchers.IO) {
         ReminderScheduler.cancelAllReminders(appContext)
+        com.pikaa.ai.data.notifications.IntelligentNotificationScheduler.cancelAllSmartNotifications(appContext)
         dao.deleteAllConversations()
         dao.deleteAllSavedFiles()
         dao.deleteAllMemoryFacts()
@@ -825,6 +832,9 @@ class ProductivityAndMemoryRepository(
         dao.deleteAllTodos()
         dao.deleteAllPlannerEvents()
         dao.deleteAllReminders()
+        dao.deleteAllSmartNotificationRules()
+        dao.clearNotificationHistory()
+        dao.clearRecentSearches()
         dao.deleteAllWorkspaceItems()
         dao.deleteAllWorkspaceFolders()
         dao.deleteAllToolHistory()

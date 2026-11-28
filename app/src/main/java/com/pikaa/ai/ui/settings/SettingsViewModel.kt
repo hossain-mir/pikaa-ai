@@ -10,6 +10,7 @@ import com.pikaa.ai.data.auth.AuthRepository
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
 import com.pikaa.ai.data.preferences.UserPreferencesRepository
 import com.pikaa.ai.data.repository.ChatRepository
+import com.pikaa.ai.data.repository.IntelligentNotificationsRepository
 import com.pikaa.ai.data.repository.ProductivityAndMemoryRepository
 import com.pikaa.ai.data.sync.SyncRepository
 import com.pikaa.ai.data.telemetry.AnalyticsAndCrashLogger
@@ -23,6 +24,7 @@ import com.pikaa.ai.domain.model.CrashReportItem
 import com.pikaa.ai.domain.model.CustomApiConfig
 import com.pikaa.ai.domain.model.DailyUsageSnapshot
 import com.pikaa.ai.domain.model.FeedbackCategory
+import com.pikaa.ai.domain.model.IntelligentNotificationPreferences
 import com.pikaa.ai.domain.model.MemoryCategory
 import com.pikaa.ai.domain.model.MemoryFact
 import com.pikaa.ai.domain.model.MemoryImportance
@@ -44,6 +46,7 @@ class SettingsViewModel(
     private val universalAiRouter: UniversalAiRouter,
     private val chatRepository: ChatRepository,
     private val productivityAndMemoryRepository: ProductivityAndMemoryRepository,
+    private val intelligentNotificationsRepository: IntelligentNotificationsRepository,
     private val authRepository: AuthRepository,
     private val syncRepository: SyncRepository,
     private val analyticsAndCrashLogger: AnalyticsAndCrashLogger
@@ -55,6 +58,22 @@ class SettingsViewModel(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = UserPreferences()
         )
+
+    val intelligentNotificationPrefs: StateFlow<IntelligentNotificationPreferences> =
+        intelligentNotificationsRepository.preferencesFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = IntelligentNotificationPreferences()
+            )
+
+    val unreadNotificationCount: StateFlow<Int> =
+        intelligentNotificationsRepository.unreadCountFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = 0
+            )
 
     val memoryFacts: StateFlow<List<MemoryFact>> = productivityAndMemoryRepository.observeMemoryFacts()
         .stateIn(
@@ -202,6 +221,24 @@ class SettingsViewModel(
     fun setStreamingVoicePlaybackEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setStreamingVoicePlaybackEnabled(enabled)
+        }
+    }
+
+    fun setTextScaleFactor(scale: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setTextScaleFactor(scale)
+        }
+    }
+
+    fun setHighContrastEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHighContrastEnabled(enabled)
+        }
+    }
+
+    fun setReducedMotionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setReducedMotionEnabled(enabled)
         }
     }
 
@@ -513,6 +550,7 @@ class SettingsViewModel(
             universalAiRouter: UniversalAiRouter,
             chatRepository: ChatRepository,
             productivityAndMemoryRepository: ProductivityAndMemoryRepository,
+            intelligentNotificationsRepository: IntelligentNotificationsRepository,
             authRepository: AuthRepository,
             syncRepository: SyncRepository,
             analyticsAndCrashLogger: AnalyticsAndCrashLogger
@@ -526,6 +564,7 @@ class SettingsViewModel(
                         universalAiRouter = universalAiRouter,
                         chatRepository = chatRepository,
                         productivityAndMemoryRepository = productivityAndMemoryRepository,
+                        intelligentNotificationsRepository = intelligentNotificationsRepository,
                         authRepository = authRepository,
                         syncRepository = syncRepository,
                         analyticsAndCrashLogger = analyticsAndCrashLogger

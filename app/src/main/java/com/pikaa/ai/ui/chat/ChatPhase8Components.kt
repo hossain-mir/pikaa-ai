@@ -74,6 +74,9 @@ import com.pikaa.ai.data.vision.ImageMediaStoreHelper
 import com.pikaa.ai.data.vision.ImageVisionProcessor
 import com.pikaa.ai.domain.model.DeepResearchProgress
 import com.pikaa.ai.domain.model.ResearchStepStatus
+import com.pikaa.ai.ui.components.accessibleExpandable
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleLiveStatus
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 
@@ -90,7 +93,12 @@ fun DeepResearchProgressCard(
     val glass = LocalPikaaGlass.current
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(18.dp)
-    val accent = if (progress.isComplete) Color(0xFF34D399) else glass.accentCyan
+    val hasFailure = progress.steps.any { it.status == ResearchStepStatus.FAILED }
+    val accent = when {
+        progress.isComplete && hasFailure -> MaterialTheme.colorScheme.error
+        progress.isComplete -> Color(0xFF34D399)
+        else -> glass.accentCyan
+    }
 
     Column(
         modifier = modifier
@@ -110,6 +118,7 @@ fun DeepResearchProgressCard(
                 ),
                 shape
             )
+            .accessibleLiveStatus(assertive = hasFailure)
             .testTag("deep_research_progress_card")
     ) {
         // Collapsible Header
@@ -117,7 +126,9 @@ fun DeepResearchProgressCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
-                .clickable(onClick = onToggleExpanded)
+                .accessibleFocusRing(shape = shape)
+                .accessibleExpandable(progress.isExpanded)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleExpanded)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -127,26 +138,37 @@ fun DeepResearchProgressCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!progress.isComplete) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = glass.accentCyan
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.TravelExplore,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
+                when {
+                    !progress.isComplete -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = glass.accentCyan
+                        )
+                    }
+                    hasFailure -> {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    else -> {
+                        Icon(
+                            imageVector = Icons.Outlined.TravelExplore,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Column {
                     Text(
-                        text = if (progress.isComplete) {
-                            stringResource(R.string.deep_research_done_header, progress.sourcesFoundCount)
-                        } else {
-                            stringResource(R.string.deep_research_active_header)
+                        text = when {
+                            progress.isComplete && hasFailure -> "Research Stopped"
+                            progress.isComplete -> stringResource(R.string.deep_research_done_header, progress.sourcesFoundCount)
+                            else -> stringResource(R.string.deep_research_active_header)
                         },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
@@ -378,7 +400,10 @@ fun LiquidGlassImageViewerDialog(
     val context = LocalContext.current
     val glass = LocalPikaaGlass.current
     val scope = rememberCoroutineScope()
-    val bitmap = remember(imageBase64) { ImageVisionProcessor.base64ToBitmap(imageBase64) }
+    val decodedImageBitmap by com.pikaa.ai.ui.components.rememberDecodedImageBitmap(
+        imageBase64 = imageBase64,
+        maxDimension = 1600
+    )
     var isSaving by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
     val savedMsg = stringResource(R.string.image_saved_to_gallery)
@@ -452,10 +477,10 @@ fun LiquidGlassImageViewerDialog(
                         .border(BorderStroke(1.dp, glass.glassBorderTopLeft), RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (bitmap != null) {
-                        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+                    val resolvedImg = decodedImageBitmap
+                    if (resolvedImg != null) {
                         Image(
-                            bitmap = imageBitmap,
+                            bitmap = resolvedImg,
                             contentDescription = title ?: stringResource(R.string.cd_attached_image),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -525,7 +550,7 @@ fun LiquidGlassImageViewerDialog(
                                 val res = ImageMediaStoreHelper.shareBase64Image(
                                     context = context,
                                     imageBase64 = imageBase64,
-                                    caption = subtitle ?: "Created with Pikaa AI"
+                                    caption = subtitle ?: "Created with Novexa"
                                 )
                                 isSharing = false
                                 if (res.isFailure) {

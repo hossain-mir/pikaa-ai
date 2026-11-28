@@ -1,29 +1,24 @@
 package com.pikaa.ai.data.productivity
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.example.MainActivity
-import com.example.R
+import com.pikaa.ai.data.local.NotificationHistoryEntity
 import com.pikaa.ai.data.local.PikaaDatabase
+import com.pikaa.ai.data.notifications.IntelligentNotificationScheduler
+import com.pikaa.ai.data.preferences.UserPreferencesRepository
+import com.pikaa.ai.domain.model.IntelligentNotificationCategory
+import com.pikaa.ai.domain.model.NotificationDeliveryStatus
+import com.pikaa.ai.domain.model.ProductivityTab
+import com.pikaa.ai.domain.model.QuietHoursBehavior
+import com.pikaa.ai.domain.model.QuietHoursEvaluator
+import com.pikaa.ai.navigation.PikaaRoute
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-private const val TAG = "ReminderWorker"
 const val PIKAA_REMINDER_CHANNEL_ID = "pikaa_local_reminders"
 private const val KEY_REMINDER_ID = "reminder_id"
 private const val KEY_REMINDER_TITLE = "reminder_title"
@@ -36,58 +31,110 @@ class ReminderNotificationWorker(
 
     override suspend fun doWork(): Result {
         val reminderId = inputData.getString(KEY_REMINDER_ID).orEmpty()
-        val title = inputData.getString(KEY_REMINDER_TITLE).orEmpty().ifBlank { "Pikaa AI Reminder" }
-        val message = inputData.getString(KEY_REMINDER_MESSAGE).orEmpty().ifBlank { "Scheduled reminder from Pikaa AI." }
+        val title = inputData.getString(KEY_REMINDER_TITLE).orEmpty().ifBlank { "Novexa Reminder" }
+        val message = inputData.getString(KEY_REMINDER_MESSAGE).orEmpty().ifBlank { "Scheduled reminder from Novexa." }
 
-        ReminderScheduler.ensureNotificationChannel(applicationContext)
+        IntelligentNotificationScheduler.ensureAllChannels(applicationContext)
 
-        val remindersEnabled = runCatching {
-            com.pikaa.ai.data.preferences.UserPreferencesRepository(applicationContext)
-                .isReminderNotificationsEnabled()
-        }.getOrDefault(true)
+        val dao = PikaaDatabase.getInstance(applicationContext).pikaaDao()
+        val notifPrefs = runCatching {
+            UserPreferencesRepository(applicationContext).getIntelligentNotificationPrefsOnce()
+        }.getOrNull()
 
-        val canNotify = remindersEnabled && (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(
-                    applicationContext,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            )
+        val now = System.currentTimeMillis()
+        val targetRoute = PikaaRoute.productivityRoute(ProductivityTab.REMINDERS)
 
-        if (canNotify) {
-            val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        // Strict opt-in guard: never send unsolicited reminders if user opted out.
+        if (notifPrefs == null || !notifPrefs.isCategoryEnabled(IntelligentNotificationCategory.REMINDER)) {
+            if (reminderId.isNotBlank()) {
+                runCatching { dao.updateReminderActive(reminderId, false) }
             }
-            val pendingIntent = PendingIntent.getActivity(
-                applicationContext,
-                reminderId.hashCode(),
-                launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            return Result.success()
+        }
 
-            val notification = NotificationCompat.Builder(applicationContext, PIKAA_REMINDER_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title)
-                .setContentText(message)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .build()
+        // Respect Quiet Hours
+        if (QuietHoursEvaluator.isWithinQuietHours(notifPrefs, now)) {
+            when (notifPrefs.quietHoursBehavior) {
+                QuietHoursBehavior.DEFER_UNTIL_END -> {
+                    val nextAllowed = QuietHoursEvaluator.nextAllowedTriggerMillis(notifPrefs, now)
+                    ReminderScheduler.scheduleReminder(
+                        context = applicationContext,
+                        reminderId = reminderId,
+                        title = title,
+                        message = message,
+                        triggerAtMillis = nextAllowed
+                    )
+                    runCatching {
+                        dao.insertNotificationHistory(
+                            NotificationHistoryEntity(
+                                id = UUID.randomUUID().toString(),
+                                ruleId = reminderId.takeIf { it.isNotBlank() },
+                                category = IntelligentNotificationCategory.REMINDER.name,
+                                title = title,
+                                body = "Deferred during Quiet Hours (${notifPrefs.formattedQuietWindow()}).",
+                                status = NotificationDeliveryStatus.DEFERRED_QUIET_HOURS.name,
+                                isRead = false,
+                                actionTargetRoute = targetRoute,
+                                createdAt = now
+                            )
+                        )
+                    }
+                    return Result.success()
+                }
 
-            try {
-                NotificationManagerCompat.from(applicationContext)
-                    .notify(reminderId.hashCode(), notification)
-            } catch (se: SecurityException) {
-                Log.w(TAG, "Notification permission unavailable at fire time", se)
+                QuietHoursBehavior.LOG_SILENTLY -> {
+                    runCatching {
+                        dao.insertNotificationHistory(
+                            NotificationHistoryEntity(
+                                id = UUID.randomUUID().toString(),
+                                ruleId = reminderId.takeIf { it.isNotBlank() },
+                                category = IntelligentNotificationCategory.REMINDER.name,
+                                title = title,
+                                body = message,
+                                status = NotificationDeliveryStatus.SILENCED_QUIET_HOURS.name,
+                                isRead = false,
+                                actionTargetRoute = targetRoute,
+                                createdAt = now
+                            )
+                        )
+                        if (reminderId.isNotBlank()) {
+                            dao.updateReminderActive(reminderId, false)
+                        }
+                    }
+                    return Result.success()
+                }
             }
         }
 
-        if (reminderId.isNotBlank()) {
-            runCatching {
-                PikaaDatabase.getInstance(applicationContext)
-                    .pikaaDao()
-                    .updateReminderActive(reminderId, false)
+        val posted = IntelligentNotificationScheduler.postSystemNotification(
+            context = applicationContext,
+            notificationId = reminderId.ifBlank { title }.hashCode(),
+            category = IntelligentNotificationCategory.REMINDER,
+            title = title,
+            body = message,
+            targetRoute = targetRoute
+        )
+
+        runCatching {
+            dao.insertNotificationHistory(
+                NotificationHistoryEntity(
+                    id = UUID.randomUUID().toString(),
+                    ruleId = reminderId.takeIf { it.isNotBlank() },
+                    category = IntelligentNotificationCategory.REMINDER.name,
+                    title = title,
+                    body = if (posted) message else "Notification permission was off. $message",
+                    status = if (posted) {
+                        NotificationDeliveryStatus.DELIVERED.name
+                    } else {
+                        NotificationDeliveryStatus.PERMISSION_BLOCKED.name
+                    },
+                    isRead = false,
+                    actionTargetRoute = targetRoute,
+                    createdAt = now
+                )
+            )
+            if (reminderId.isNotBlank()) {
+                dao.updateReminderActive(reminderId, false)
             }
         }
 
@@ -97,21 +144,7 @@ class ReminderNotificationWorker(
 
 object ReminderScheduler {
     fun ensureNotificationChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                ?: return
-            val existing = manager.getNotificationChannel(PIKAA_REMINDER_CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    PIKAA_REMINDER_CHANNEL_ID,
-                    "Pikaa AI Reminders",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Local productivity reminders scheduled in Pikaa AI"
-                }
-                manager.createNotificationChannel(channel)
-            }
-        }
+        IntelligentNotificationScheduler.ensureAllChannels(context)
     }
 
     fun scheduleReminder(

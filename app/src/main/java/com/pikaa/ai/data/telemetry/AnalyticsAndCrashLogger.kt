@@ -152,7 +152,7 @@ class LocalAnalyticsAndCrashLogger(
         val crashes = dao.getCrashReportsOnce()
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         buildString {
-            appendLine("=== Pikaa AI Diagnostics Report ===")
+            appendLine("=== Novexa Diagnostics Report ===")
             appendLine("App Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})")
             appendLine("Encrypted Keystore Vault: ${if (preferencesRepository.isEncryptedStorageActive) "Active (AES-256-GCM)" else "Unavailable"}")

@@ -62,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,14 +102,14 @@ fun MemoryHubScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<MemoryCategory?>(null) }
     var selectedImportance by remember { mutableStateOf<MemoryImportance?>(null) }
 
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var editingFact by remember { mutableStateOf<MemoryFact?>(null) }
-    var showWipeDialog by remember { mutableStateOf(false) }
-    var showPrivacyControls by remember { mutableStateOf(true) }
+    var showWipeDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrivacyControls by rememberSaveable { mutableStateOf(true) }
 
     val filteredFacts = remember(memoryFacts, searchQuery, selectedCategory, selectedImportance) {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
@@ -685,7 +686,7 @@ private fun MemoryFactCard(
     val glass = LocalPikaaGlass.current
     val importanceColor = memoryImportanceColor(fact.importance)
     val dateStr = remember(fact.updatedAt) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(fact.updatedAt))
+        com.pikaa.ai.ui.components.FastDateFormatter.format("MMM d, HH:mm", fact.updatedAt)
     }
 
     LiquidGlassCard(

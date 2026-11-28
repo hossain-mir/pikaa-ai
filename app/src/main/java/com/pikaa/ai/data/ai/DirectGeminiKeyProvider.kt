@@ -7,6 +7,7 @@ import com.pikaa.ai.domain.model.ChatMessage
 import com.pikaa.ai.domain.model.MessageRole
 import com.pikaa.ai.domain.model.ResponseStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 private const val TAG = "DirectGeminiKeyProvider"
 
@@ -50,7 +50,60 @@ class DirectGeminiKeyProvider(
             "Custom Gemini API key is empty."
         }
 
-        val normalizedHistory = normalizeContextMessages(history, maxMessages = MAX_CONTEXT_MESSAGES)
+        val initialBudget = if (!attachedImageBase64.isNullOrBlank()) ContextBudget.COMPACT else ContextBudget.DEFAULT
+        var emittedAny = false
+        try {
+            streamOnce(
+                cleanKey = cleanKey,
+                prompt = prompt,
+                history = history,
+                responseStyle = responseStyle,
+                language = language,
+                persona = persona,
+                customInstructions = customInstructions,
+                attachedImageBase64 = attachedImageBase64,
+                budget = initialBudget
+            ).collect { chunk ->
+                if (chunk.isNotEmpty()) {
+                    emittedAny = true
+                    emit(chunk)
+                }
+            }
+        } catch (err: UniversalAiApiException) {
+            if (err.httpCode == 413 && !emittedAny) {
+                Log.w(TAG, "Direct Gemini returned HTTP 413; retrying once with minimal context budget.")
+                streamOnce(
+                    cleanKey = cleanKey,
+                    prompt = prompt,
+                    history = history,
+                    responseStyle = responseStyle,
+                    language = language,
+                    persona = persona,
+                    customInstructions = customInstructions,
+                    attachedImageBase64 = attachedImageBase64,
+                    budget = ContextBudget.MINIMAL_413_RETRY
+                ).collect { chunk ->
+                    if (chunk.isNotEmpty()) emit(chunk)
+                }
+            } else {
+                throw err
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun streamOnce(
+        cleanKey: String,
+        prompt: String,
+        history: List<ChatMessage>,
+        responseStyle: ResponseStyle,
+        language: AppLanguage,
+        persona: AiPersona,
+        customInstructions: String,
+        attachedImageBase64: String?,
+        budget: ContextBudget
+    ): Flow<String> = flow {
+        val trimmedPrompt = trimPromptText(prompt, maxChars = budget.maxPromptChars)
+        val normalizedHistory = normalizeContextMessages(history, budget = budget)
         val contentsArray = JSONArray().apply {
             normalizedHistory.forEach { msg ->
                 put(
@@ -81,7 +134,7 @@ class DirectGeminiKeyProvider(
                 put(
                     JSONObject().put(
                         "text",
-                        prompt.ifBlank { "Analyze and describe this image in detail." }
+                        trimmedPrompt.ifBlank { "Analyze and describe this image in detail." }
                     )
                 )
             }
@@ -97,7 +150,8 @@ class DirectGeminiKeyProvider(
             responseStyle = responseStyle,
             language = language,
             persona = persona,
-            customInstructions = customInstructions
+            customInstructions = customInstructions,
+            maxChars = budget.maxSystemChars
         )
 
         val payload = JSONObject().apply {
@@ -121,10 +175,23 @@ class DirectGeminiKeyProvider(
 
         Log.d(TAG, "Starting custom-key SSE stream ($MODEL_NAME) with ${normalizedHistory.size} context turns")
         val call = client.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null && !call.isCanceled()) {
+                call.cancel()
+            }
+        }
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorDetail = extractApiError(response.body?.string())
+                    if (response.code == 413) {
+                        throw UniversalAiApiException(
+                            httpCode = 413,
+                            isFallbackEligible = true,
+                            userFriendlyMessage = "Request Too Large (413): This prompt or conversation exceeded Gemini's request size limit. Try shortening your message or starting a new chat, then tap Retry."
+                        )
+                    }
                     throw IOException(
                         "Gemini API error (${response.code})${if (errorDetail.isNotBlank()) ": $errorDetail" else ""}"
                     )
@@ -150,11 +217,12 @@ class DirectGeminiKeyProvider(
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             if (!call.isCanceled()) {
                 call.cancel()
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun extractCandidateText(rawJson: String): String = runCatching {
         val root = JSONObject(rawJson)
@@ -184,11 +252,12 @@ class DirectGeminiKeyProvider(
         private const val MAX_CONTEXT_MESSAGES = 10
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        private fun defaultClient(): OkHttpClient =
+            com.pikaa.ai.data.network.SharedHttpClient.newClientBuilder(
+                connectTimeoutSeconds = 15L,
+                writeTimeoutSeconds = 15L,
+                readTimeoutSeconds = 60L,
+                retryOnConnectionFailure = true
+            ).build()
     }
 }

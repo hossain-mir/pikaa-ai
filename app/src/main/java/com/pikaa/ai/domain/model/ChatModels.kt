@@ -35,29 +35,29 @@ enum class AiPersona(
     val systemPrompt: String
 ) {
     DEFAULT(
-        displayName = "Pikaa Assistant",
+        displayName = "Novexa Assistant",
         subtitle = "Helpful, articulate generalist assistant",
-        systemPrompt = "You are Pikaa AI, a helpful, modern, and articulate AI assistant."
+        systemPrompt = "You are Novexa, a helpful, modern, and articulate AI assistant."
     ),
     SOFTWARE_ARCHITECT(
         displayName = "Senior Engineer",
         subtitle = "Clean architecture, Kotlin/Compose & production code",
-        systemPrompt = "You are Pikaa AI acting as a Principal Software Architect and Senior Engineer. Provide production-ready code, clean architecture patterns, edge-case analysis, and concise technical explanations."
+        systemPrompt = "You are Novexa acting as a Principal Software Architect and Senior Engineer. Provide production-ready code, clean architecture patterns, edge-case analysis, and concise technical explanations."
     ),
     CREATIVE_WRITER(
         displayName = "Creative Director",
         subtitle = "Storytelling, copywriting & vivid ideation",
-        systemPrompt = "You are Pikaa AI acting as an award-winning Creative Director and writer. Craft vivid, engaging, original prose with strong rhythm, evocative imagery, and polished tone."
+        systemPrompt = "You are Novexa acting as an award-winning Creative Director and writer. Craft vivid, engaging, original prose with strong rhythm, evocative imagery, and polished tone."
     ),
     STUDY_TUTOR(
         displayName = "Socratic Tutor",
         subtitle = "Step-by-step analogies & clear breakdowns",
-        systemPrompt = "You are Pikaa AI acting as a patient Socratic Tutor. Break down complex concepts into intuitive analogies, step-by-step explanations, and clear takeaways."
+        systemPrompt = "You are Novexa acting as a patient Socratic Tutor. Break down complex concepts into intuitive analogies, step-by-step explanations, and clear takeaways."
     ),
     EXECUTIVE_ANALYST(
         displayName = "Executive Strategist",
         subtitle = "Structured briefs, pros/cons & action plans",
-        systemPrompt = "You are Pikaa AI acting as an Executive Strategist. Structure answers with executive summaries, bulleted key trade-offs, actionable next steps, and crisp clarity."
+        systemPrompt = "You are Novexa acting as an Executive Strategist. Structure answers with executive summaries, bulleted key trade-offs, actionable next steps, and crisp clarity."
     );
 
     companion object {
@@ -285,7 +285,11 @@ data class UserPreferences(
     val vadEnabled: Boolean = true,
     val vadBargeInEnabled: Boolean = true,
     val vadSensitivity: Float = 0.55f,
-    val streamingVoicePlaybackEnabled: Boolean = true
+    val streamingVoicePlaybackEnabled: Boolean = true,
+    // Phase 32: Accessibility Controls
+    val textScaleFactor: Float = 1.0f,
+    val highContrastEnabled: Boolean = false,
+    val reducedMotionEnabled: Boolean = false
 ) {
     val profileInitials: String
         get() {

@@ -64,6 +64,10 @@ import com.example.R
 import com.pikaa.ai.domain.model.AiToolId
 import com.pikaa.ai.domain.model.PromptCategory
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.delay
 
@@ -160,7 +164,8 @@ fun PromptStudioScreen(
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.accessibleHeading()
                                 )
                             }
                             Text(
@@ -182,6 +187,7 @@ fun PromptStudioScreen(
                             modifier = Modifier
                                 .testTag("prompt_studio_new_prompt_button")
                                 .minimumInteractiveComponentSize()
+                                .accessibleFocusRing(pillShape)
                                 .clip(pillShape)
                                 .background(
                                     Brush.linearGradient(
@@ -218,7 +224,9 @@ fun PromptStudioScreen(
                             shape = RoundedCornerShape(14.dp),
                             accentBorder = true,
                             contentPadding = 12.dp,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .accessibleLiveStatus()
                         ) {
                             Text(
                                 text = uiState.statusBanner.orEmpty(),
@@ -249,7 +257,12 @@ fun PromptStudioScreen(
                             Row(
                                 modifier = Modifier
                                     .testTag("prompt_filter_favorites")
-                                    .minimumInteractiveComponentSize()
+                                    .accessibleSelectable(
+                                        selected = favSelected,
+                                        label = stringResource(R.string.prompt_studio_favorites_chip, uiState.favoriteCount),
+                                        itemRole = Role.Checkbox
+                                    )
+                                    .accessibleFocusRing(chipShape)
                                     .clip(chipShape)
                                     .background(
                                         if (favSelected) Color(0xFFFBBF24).copy(alpha = 0.22f)
@@ -290,7 +303,12 @@ fun PromptStudioScreen(
                             Box(
                                 modifier = Modifier
                                     .testTag("prompt_cat_${category.name.lowercase()}")
-                                    .minimumInteractiveComponentSize()
+                                    .accessibleSelectable(
+                                        selected = selected,
+                                        label = category.label,
+                                        itemRole = Role.Tab
+                                    )
+                                    .accessibleFocusRing(chipShape)
                                     .clip(chipShape)
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
@@ -331,7 +349,8 @@ fun PromptStudioScreen(
                             Text(
                                 text = stringResource(R.string.prompt_studio_collections_header),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = glass.subtleText
+                                color = glass.subtleText,
+                                modifier = Modifier.accessibleHeading()
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (uiState.selectedCollectionId != null) {
@@ -395,7 +414,8 @@ fun PromptStudioScreen(
                                 uiState.filteredTemplates.size
                             ),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.accessibleHeading()
                         )
                         if (uiState.searchQuery.isNotBlank() ||
                             uiState.selectedCategory != PromptCategory.ALL ||

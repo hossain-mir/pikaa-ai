@@ -81,6 +81,10 @@ import com.pikaa.ai.domain.model.CompareLayoutMode
 import com.pikaa.ai.domain.model.CompareStarterPrompt
 import com.pikaa.ai.domain.model.ComparisonRound
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleLiveStatus
+import com.pikaa.ai.ui.components.composerKeyboardShortcuts
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 
@@ -117,7 +121,7 @@ fun MultiModelCompareScreen(
     fun copyToClipboard(text: String) {
         if (text.isBlank()) return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Pikaa Compare", text))
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Novexa Compare", text))
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -160,6 +164,8 @@ fun MultiModelCompareScreen(
                     Row(
                         modifier = Modifier
                             .testTag("compare_selected_pill_${target.id}")
+                            .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(shape)
                             .clip(shape)
                             .background(accent.copy(alpha = 0.16f))
                             .border(1.dp, accent.copy(alpha = 0.5f), shape)
@@ -188,6 +194,7 @@ fun MultiModelCompareScreen(
                         modifier = Modifier
                             .testTag("compare_configure_models_chip")
                             .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(shape)
                             .clip(shape)
                             .background(glass.glassFillTop)
                             .border(1.dp, glass.glassBorderTopLeft, shape)
@@ -218,6 +225,7 @@ fun MultiModelCompareScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .accessibleLiveStatus(assertive = true)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +386,7 @@ private fun CompareTopBar(
                 modifier = Modifier
                     .testTag("compare_back_button")
                     .minimumInteractiveComponentSize()
-                    .size(44.dp)
+                    .size(48.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -396,7 +404,8 @@ private fun CompareTopBar(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.accessibleHeading()
                 )
                 Text(
                     text = stringResource(R.string.compare_screen_subtitle, selectedCount),
@@ -729,6 +738,13 @@ private fun CompareBottomComposer(
                     keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .composerKeyboardShortcuts(
+                            sendOnEnter = false,
+                            canSend = canSend,
+                            isGenerating = isAnyStreaming,
+                            onSend = onSend,
+                            onStop = onStopAll
+                        )
                         .testTag("compare_composer_input")
                 )
             }
@@ -738,7 +754,8 @@ private fun CompareBottomComposer(
                     modifier = Modifier
                         .testTag("compare_stop_all_button")
                         .minimumInteractiveComponentSize()
-                        .size(44.dp)
+                        .accessibleFocusRing(CircleShape)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.errorContainer)
                         .clickable(role = Role.Button, onClick = onStopAll),
@@ -756,7 +773,8 @@ private fun CompareBottomComposer(
                     modifier = Modifier
                         .testTag("compare_send_button")
                         .minimumInteractiveComponentSize()
-                        .size(44.dp)
+                        .accessibleFocusRing(CircleShape)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(
                             if (canSend) {

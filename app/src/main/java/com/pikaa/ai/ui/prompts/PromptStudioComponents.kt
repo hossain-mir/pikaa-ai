@@ -54,6 +54,8 @@ import com.example.R
 import com.pikaa.ai.domain.model.PromptCollection
 import com.pikaa.ai.domain.model.PromptTemplate
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import com.pikaa.ai.ui.tools.parseToolAccentColor
 
@@ -126,27 +128,29 @@ internal fun PromptCollectionCard(
                         IconButton(
                             onClick = onEdit,
                             modifier = Modifier
-                                .size(32.dp)
+                                .minimumInteractiveComponentSize()
+                                .accessibleFocusRing(CircleShape)
                                 .testTag("prompt_collection_edit_${collection.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
                                 contentDescription = stringResource(R.string.cd_edit_collection),
                                 tint = glass.subtleText,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier
-                                .size(32.dp)
+                                .minimumInteractiveComponentSize()
+                                .accessibleFocusRing(CircleShape)
                                 .testTag("prompt_collection_delete_${collection.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.cd_delete_collection),
                                 tint = glass.subtleText,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -316,7 +320,7 @@ internal fun PromptTemplateCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val toolName = template.recommendedToolId?.displayName ?: "Pikaa Chat"
+                    val toolName = template.recommendedToolId?.displayName ?: "Novexa Chat"
                     Text(
                         text = buildString {
                             if (!collectionName.isNullOrBlank()) {
@@ -386,6 +390,7 @@ internal fun PromptTemplateCard(
                     Row(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .accessibleFocusRing(RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
                             .background(glass.accentCyan.copy(alpha = 0.16f))
                             .clickable(role = Role.Button, onClick = onOpenPreview)
@@ -491,7 +496,14 @@ internal fun PromptCollectionDialog(
                             val isSelected = state.accentHex.equals(hex, ignoreCase = true)
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .accessibleSelectable(
+                                        selected = isSelected,
+                                        label = "Accent color $hex",
+                                        itemRole = Role.RadioButton
+                                    )
+                                    .accessibleFocusRing(CircleShape)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(color)
                                     .border(
@@ -499,7 +511,7 @@ internal fun PromptCollectionDialog(
                                         color = if (isSelected) Color.White else color.copy(alpha = 0.5f),
                                         shape = CircleShape
                                     )
-                                    .clickable { onUpdate { it.copy(accentHex = hex) } }
+                                    .clickable(role = Role.RadioButton) { onUpdate { it.copy(accentHex = hex) } }
                             )
                         }
                     }

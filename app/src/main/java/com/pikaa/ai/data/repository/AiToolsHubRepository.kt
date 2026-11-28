@@ -42,7 +42,7 @@ class AiToolsHubRepository(
     ): String {
         val cleanInput = rawInput.trim()
         return buildString {
-            appendLine("[PIKAA TOOL: ${spec.title}]")
+            appendLine("[NOVEXA TOOL: ${spec.title}]")
             if (selectedOption.isNotBlank()) {
                 appendLine("${spec.optionGroupLabel}: $selectedOption")
             }
@@ -114,7 +114,7 @@ class AiToolsHubRepository(
             optionUsed = selectedOption,
             inputPreview = cleanInput,
             outputPreview = existingOutput?.trim().orEmpty().ifBlank {
-                if (spec.useDeepResearchInChat) "Launched in Deep Research Chat" else "Launched in Pikaa Chat"
+                if (spec.useDeepResearchInChat) "Launched in Deep Research Chat" else "Launched in Novexa Chat"
             },
             conversationId = conversation.id,
             actionType = if (spec.useDeepResearchInChat) "DEEP_RESEARCH_CHAT" else "CHAT_LAUNCH"

@@ -9,6 +9,8 @@ import com.pikaa.ai.data.telemetry.LocalAnalyticsAndCrashLogger
 import com.pikaa.ai.data.vision.ImageGenerationClient
 import com.pikaa.ai.domain.model.GeneratedImageItem
 import com.pikaa.ai.domain.model.ImageAspectRatio
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +43,7 @@ class ImageStudioViewModel(
 ) : ViewModel() {
 
     private val internalState = MutableStateFlow(ImageStudioUiState())
+    private var generationJob: Job? = null
 
     private val isOnlineFlow = networkMonitor.isOnlineFlow.stateIn(
         scope = viewModelScope,
@@ -106,6 +109,12 @@ class ImageStudioViewModel(
         internalState.value = internalState.value.copy(errorMessage = null)
     }
 
+    fun cancelGeneration() {
+        generationJob?.cancel()
+        generationJob = null
+        internalState.value = internalState.value.copy(isGenerating = false)
+    }
+
     fun submitGeneration() {
         val snapshot = internalState.value
         val cleanPrompt = snapshot.prompt.trim()
@@ -130,38 +139,55 @@ class ImageStudioViewModel(
             errorMessage = null
         )
 
-        viewModelScope.launch {
-            val result = imageGenerationClient.generateOrEdit(
-                prompt = cleanPrompt,
-                inputImageBase64 = if (snapshot.mode == ImageStudioMode.EDIT) snapshot.sourceImageBase64 else null,
-                aspectRatio = snapshot.selectedAspectRatio,
-                enhancePromptEnabled = snapshot.enhancePromptEnabled
-            )
-            result.fold(
-                onSuccess = { generated ->
-                    analyticsAndCrashLogger?.logEvent(
-                        LocalAnalyticsAndCrashLogger.EVENT_IMAGE_GENERATED,
-                        LocalAnalyticsAndCrashLogger.CATEGORY_VISION,
-                        if (snapshot.mode == ImageStudioMode.EDIT) "edit" else "generate"
-                    )
-                    val updatedHistory = (listOf(generated) + internalState.value.recentResults).take(12)
-                    internalState.value = internalState.value.copy(
-                        isGenerating = false,
-                        latestResult = generated,
-                        recentResults = updatedHistory,
-                        errorMessage = null
-                    )
-                },
-                onFailure = { err ->
-                    analyticsAndCrashLogger?.recordNonFatal("ImageStudio", err)
-                    internalState.value = internalState.value.copy(
-                        isGenerating = false,
-                        errorMessage = err.localizedMessage?.takeIf { it.isNotBlank() }
-                            ?: "Unable to generate image right now. Please try again."
-                    )
-                }
-            )
+        generationJob?.cancel()
+        generationJob = viewModelScope.launch {
+            try {
+                val result = imageGenerationClient.generateOrEdit(
+                    prompt = cleanPrompt,
+                    inputImageBase64 = if (snapshot.mode == ImageStudioMode.EDIT) snapshot.sourceImageBase64 else null,
+                    aspectRatio = snapshot.selectedAspectRatio,
+                    enhancePromptEnabled = snapshot.enhancePromptEnabled
+                )
+                result.fold(
+                    onSuccess = { generated ->
+                        analyticsAndCrashLogger?.logEvent(
+                            LocalAnalyticsAndCrashLogger.EVENT_IMAGE_GENERATED,
+                            LocalAnalyticsAndCrashLogger.CATEGORY_VISION,
+                            if (snapshot.mode == ImageStudioMode.EDIT) "edit" else "generate"
+                        )
+                        val updatedHistory = (listOf(generated) + internalState.value.recentResults).take(12)
+                        internalState.value = internalState.value.copy(
+                            isGenerating = false,
+                            latestResult = generated,
+                            recentResults = updatedHistory,
+                            errorMessage = null
+                        )
+                    },
+                    onFailure = { err ->
+                        if (err is CancellationException) {
+                            internalState.value = internalState.value.copy(isGenerating = false)
+                            throw err
+                        }
+                        analyticsAndCrashLogger?.recordNonFatal("ImageStudio", err)
+                        internalState.value = internalState.value.copy(
+                            isGenerating = false,
+                            errorMessage = err.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Unable to generate image right now. Please try again."
+                        )
+                    }
+                )
+            } catch (_: CancellationException) {
+                internalState.value = internalState.value.copy(isGenerating = false)
+            } finally {
+                generationJob = null
+            }
         }
+    }
+
+    override fun onCleared() {
+        generationJob?.cancel()
+        generationJob = null
+        super.onCleared()
     }
 
     companion object {

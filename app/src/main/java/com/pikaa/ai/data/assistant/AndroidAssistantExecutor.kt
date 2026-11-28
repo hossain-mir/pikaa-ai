@@ -124,7 +124,7 @@ object AndroidAssistantExecutor {
             val contentToShare = explicitText.ifBlank {
                 latestAssistantContent?.trim().orEmpty()
             }.ifBlank {
-                "Shared from Pikaa AI Assistant on ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())}."
+                "Shared from Novexa Assistant on ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())}."
             }
             return shareTextAsFile(context, contentToShare)
         }
@@ -145,7 +145,7 @@ object AndroidAssistantExecutor {
             var hour = match.groupValues[1].toIntOrNull() ?: return null
             val minute = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(0, 59)
             val amPm = match.groupValues[3].lowercase(Locale.US)
-            val label = match.groupValues[4].trim().ifBlank { "Pikaa AI Alarm" }
+            val label = match.groupValues[4].trim().ifBlank { "Novexa Alarm" }
             if (amPm == "pm" && hour in 1..11) hour += 12
             if (amPm == "am" && hour == 12) hour = 0
             hour = hour.coerceIn(0, 23)
@@ -154,7 +154,7 @@ object AndroidAssistantExecutor {
 
         // 9. Calendar Event via CalendarContract.Events
         CALENDAR_REGEX.find(text)?.let { match ->
-            val title = match.groupValues[1].trim().ifBlank { "Pikaa AI Event" }
+            val title = match.groupValues[1].trim().ifBlank { "Novexa Event" }
             return insertCalendarEvent(context, title)
         }
 
@@ -454,7 +454,7 @@ object AndroidAssistantExecutor {
     fun shareTextAsFile(
         context: Context,
         content: String,
-        filePrefix: String = "pikaa_share"
+        filePrefix: String = "novexa_share"
     ): AssistantActionResult {
         return runCatching {
             val dir = File(context.cacheDir, "shared_files").apply { mkdirs() }
@@ -471,10 +471,10 @@ object AndroidAssistantExecutor {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, contentUri)
-                putExtra(Intent.EXTRA_SUBJECT, "Shared from Pikaa AI")
+                putExtra(Intent.EXTRA_SUBJECT, "Shared from Novexa")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(shareIntent, "Share File via Pikaa AI").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share File via Novexa").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)

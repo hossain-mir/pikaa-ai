@@ -10,12 +10,15 @@ import com.pikaa.ai.data.ai.FollowUpAndResearchService
 import com.pikaa.ai.data.ai.UniversalAiRouter
 import com.pikaa.ai.data.auth.AuthRepository
 import com.pikaa.ai.data.auth.PikaaAuthRepository
+import com.pikaa.ai.data.backup.BackupRestoreManager
 import com.pikaa.ai.data.local.PikaaDatabase
 import com.pikaa.ai.data.network.NetworkMonitor
 import com.pikaa.ai.data.preferences.CustomApiConfigRepository
 import com.pikaa.ai.data.preferences.UserPreferencesRepository
 import com.pikaa.ai.data.repository.AiToolsHubRepository
 import com.pikaa.ai.data.repository.ChatRepository
+import com.pikaa.ai.data.repository.GlobalSearchRepository
+import com.pikaa.ai.data.repository.IntelligentNotificationsRepository
 import com.pikaa.ai.data.repository.MultiModelCompareRepository
 import com.pikaa.ai.data.repository.ProductivityAndMemoryRepository
 import com.pikaa.ai.data.repository.PromptStudioRepository
@@ -177,6 +180,21 @@ class PikaaContainer(context: Context) {
         )
     }
 
+    val intelligentNotificationsRepository: IntelligentNotificationsRepository by lazy {
+        IntelligentNotificationsRepository(
+            appContext = appContext,
+            dao = database.pikaaDao(),
+            preferencesRepository = userPreferencesRepository
+        )
+    }
+
+    val globalSearchRepository: GlobalSearchRepository by lazy {
+        GlobalSearchRepository(
+            dao = database.pikaaDao(),
+            secretStore = encryptedSecretStore
+        )
+    }
+
     val authRepository: AuthRepository by lazy {
         PikaaAuthRepository(
             context = appContext,
@@ -197,5 +215,26 @@ class PikaaContainer(context: Context) {
             telemetry = analyticsAndCrashLogger,
             customBackendProvider = customBackendProvider
         )
+    }
+
+    val backupRestoreManager: BackupRestoreManager by lazy {
+        BackupRestoreManager(
+            database = database,
+            preferencesRepository = userPreferencesRepository,
+            secretStore = encryptedSecretStore
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var INSTANCE: PikaaContainer? = null
+
+        fun getInstance(context: Context): PikaaContainer {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: PikaaContainer(context.applicationContext).also {
+                    INSTANCE = it
+                }
+            }
+        }
     }
 }

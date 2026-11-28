@@ -69,8 +69,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.ui.semantics.Role
 import com.pikaa.ai.domain.model.ProductivityTab
 import com.pikaa.ai.ui.components.LiquidGlassCard
+import com.pikaa.ai.ui.components.LocalAccessibilityConfig
+import com.pikaa.ai.ui.components.accessibleFocusRing
+import com.pikaa.ai.ui.components.accessibleHeading
+import com.pikaa.ai.ui.components.accessibleSelectable
 import com.pikaa.ai.ui.theme.LocalPikaaGlass
 import kotlinx.coroutines.launch
 
@@ -85,6 +92,7 @@ fun ProductivityScreen(
     viewModel: ProductivityViewModel,
     onNavigateBack: () -> Unit,
     onOpenChat: (conversationId: String) -> Unit,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -131,10 +139,43 @@ fun ProductivityScreen(
         }
     }
 
+    val deadlineAlertMsg = stringResource(R.string.prod_task_deadline_alert_snackbar)
+    val studyAlertMsg = stringResource(R.string.prod_study_event_alert_snackbar)
+
+    fun scheduleTodoDeadline(todo: com.pikaa.ai.domain.model.TodoItem) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        viewModel.scheduleTaskDeadlineAlert(todo) {
+            scope.launch { snackbarHostState.showSnackbar(deadlineAlertMsg) }
+        }
+    }
+
+    fun schedulePlannerStudyAlert(event: com.pikaa.ai.domain.model.PlannerEvent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        viewModel.scheduleStudyEventAlert(event) {
+            scope.launch { snackbarHostState.showSnackbar(studyAlertMsg) }
+        }
+    }
+
     fun copyToClipboard(text: String) {
         if (text.isBlank()) return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("Pikaa AI", text))
+        cm?.setPrimaryClip(ClipData.newPlainText("Novexa", text))
         scope.launch { snackbarHostState.showSnackbar(copiedMsg) }
     }
 
@@ -198,7 +239,8 @@ fun ProductivityScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.accessibleHeading()
                         )
                         Text(
                             text = stringResource(R.string.prod_subtitle),
@@ -207,6 +249,24 @@ fun ProductivityScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    LiquidGlassCard(
+                        shape = CircleShape,
+                        onClick = onOpenNotifications,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .testTag("productivity_notifications_button")
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.NotificationsActive,
+                                contentDescription = stringResource(R.string.cd_open_notifications),
+                                tint = glass.accentCyan,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                 }
 
@@ -225,7 +285,12 @@ fun ProductivityScreen(
                         val pillShape = RoundedCornerShape(16.dp)
                         Row(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
+                                .accessibleSelectable(
+                                    selected = selected,
+                                    label = "${tab.label}$badgeSuffix",
+                                    itemRole = Role.Tab
+                                )
+                                .accessibleFocusRing(pillShape)
                                 .clip(pillShape)
                                 .background(
                                     if (selected) {
@@ -246,7 +311,7 @@ fun ProductivityScreen(
                                     ),
                                     pillShape
                                 )
-                                .clickable { viewModel.selectTab(tab) }
+                                .clickable(role = Role.Tab) { viewModel.selectTab(tab) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                                 .testTag("prod_tab_${tab.name.lowercase()}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -254,7 +319,7 @@ fun ProductivityScreen(
                         ) {
                             Icon(
                                 imageVector = productivityTabIcon(tab),
-                                contentDescription = tab.label,
+                                contentDescription = null,
                                 tint = if (selected) glass.userBubbleText else glass.accentCyan,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -270,9 +335,16 @@ fun ProductivityScreen(
                 }
 
                 // Tab Body
+                val reducedMotion = LocalAccessibilityConfig.current.effectiveReducedMotion
                 AnimatedContent(
                     targetState = uiState.selectedTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn() togetherWith fadeOut()
+                        }
+                    },
                     label = "productivity_tab_transition",
                     modifier = Modifier.weight(1f)
                 ) { tab ->
@@ -288,6 +360,7 @@ fun ProductivityScreen(
                             uiState = uiState,
                             onAddTodo = viewModel::addTodo,
                             onToggleTodo = viewModel::toggleTodo,
+                            onScheduleTodoAlert = ::scheduleTodoDeadline,
                             onDeleteTodo = viewModel::deleteTodo
                         )
 
@@ -295,13 +368,15 @@ fun ProductivityScreen(
                             uiState = uiState,
                             onSelectDate = viewModel::selectDateKey,
                             onAddEvent = viewModel::addPlannerEvent,
+                            onScheduleEventAlert = ::schedulePlannerStudyAlert,
                             onDeleteEvent = viewModel::deletePlannerEvent
                         )
 
                         ProductivityTab.REMINDERS -> RemindersTabContent(
                             reminders = uiState.reminders,
                             onScheduleReminder = ::requestAndScheduleReminder,
-                            onDeleteReminder = viewModel::deleteReminder
+                            onDeleteReminder = viewModel::deleteReminder,
+                            onOpenNotificationsCenter = onOpenNotifications
                         )
 
                         ProductivityTab.TEMPLATES -> TemplatesTabContent(

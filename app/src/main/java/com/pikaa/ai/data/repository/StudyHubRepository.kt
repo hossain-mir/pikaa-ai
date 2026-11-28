@@ -159,7 +159,7 @@ class StudyHubRepository(
         appLanguage: AppLanguage
     ): Flow<String> {
         val specializedInstructions = """
-            You are Pikaa AI's Senior Coding Assistant specializing in ${codingLanguage.displayName}.
+            You are Novexa's Senior Coding Assistant specializing in ${codingLanguage.displayName}.
             Mode: ${action.displayName}.
             ${action.promptInstruction}
             Always wrap code snippets in properly labeled Markdown fenced code blocks (using ```${codingLanguage.codeFenceTag}).

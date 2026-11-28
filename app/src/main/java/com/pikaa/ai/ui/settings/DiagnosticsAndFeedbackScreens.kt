@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -288,7 +289,7 @@ fun DiagnosticsScreen(
                                 settingsViewModel.buildDiagnosticsReport { report ->
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Pikaa AI Diagnostics Report")
+                                        putExtra(Intent.EXTRA_SUBJECT, "Novexa Diagnostics Report")
                                         putExtra(Intent.EXTRA_TEXT, report)
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "Share Diagnostics Report"))
@@ -494,11 +495,11 @@ fun SendFeedbackScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedCategory by remember { mutableStateOf(FeedbackCategory.FEATURE_REQUEST) }
-    var rating by remember { mutableIntStateOf(5) }
-    var subject by remember { mutableStateOf("") }
-    var details by remember { mutableStateOf("") }
-    var includeDiagnostics by remember { mutableStateOf(true) }
+    var selectedCategory by rememberSaveable { mutableStateOf(FeedbackCategory.FEATURE_REQUEST) }
+    var rating by rememberSaveable { mutableIntStateOf(5) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var details by rememberSaveable { mutableStateOf("") }
+    var includeDiagnostics by rememberSaveable { mutableStateOf(true) }
 
     val sentSnackbar = stringResource(R.string.feedback_sent_snackbar)
     val emptyError = stringResource(R.string.feedback_empty_error)
@@ -685,7 +686,7 @@ fun SendFeedbackScreen(
                                         return@Button
                                     }
                                     settingsViewModel.recordFeedbackEvent(selectedCategory, rating)
-                                    val emailSubject = "[Pikaa AI · ${selectedCategory.label}] ${subject.trim().ifBlank { "User Feedback" }}"
+                                    val emailSubject = "[Novexa · ${selectedCategory.label}] ${subject.trim().ifBlank { "User Feedback" }}"
 
                                     fun dispatchFeedback(diagAppendix: String) {
                                         val body = buildString {
@@ -704,7 +705,7 @@ fun SendFeedbackScreen(
                                             putExtra(Intent.EXTRA_TEXT, body)
                                         }
                                         runCatching {
-                                            context.startActivity(Intent.createChooser(shareIntent, "Send Pikaa AI Feedback"))
+                                            context.startActivity(Intent.createChooser(shareIntent, "Send Novexa Feedback"))
                                         }
                                         subject = ""
                                         details = ""

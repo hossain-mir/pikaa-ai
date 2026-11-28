@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
@@ -90,6 +91,7 @@ fun UserProfileScreen(
     onNavigateBack: () -> Unit,
     onOpenAuth: () -> Unit,
     onOpenPrivacyAbout: () -> Unit,
+    onOpenBackupRestore: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -470,12 +472,28 @@ fun UserProfileScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = glass.subtleText
                             )
+                            Button(
+                                onClick = onOpenBackupRestore,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("profile_open_backup_center_button")
+                            ) {
+                                Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.profile_open_backup_center_action))
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = {
                                         settingsViewModel.exportFullUserDataJson { json ->
                                             pendingJsonExport = json
-                                            saveJsonLauncher.launch("pikaa_ai_full_backup.json")
+                                            saveJsonLauncher.launch("novexa_full_backup.json")
                                         }
                                     },
                                     shape = RoundedCornerShape(14.dp),
@@ -493,10 +511,10 @@ fun UserProfileScreen(
                                         settingsViewModel.exportFullUserDataJson { json ->
                                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "application/json"
-                                                putExtra(Intent.EXTRA_SUBJECT, "Pikaa AI Full Data Export")
+                                                putExtra(Intent.EXTRA_SUBJECT, "Novexa Full Data Export")
                                                 putExtra(Intent.EXTRA_TEXT, json)
                                             }
-                                            context.startActivity(Intent.createChooser(shareIntent, "Share Pikaa AI JSON Export"))
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share Novexa JSON Export"))
                                         }
                                     },
                                     border = BorderStroke(1.dp, glass.accentCyan.copy(alpha = 0.45f)),
